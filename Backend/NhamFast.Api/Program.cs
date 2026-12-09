@@ -1,4 +1,26 @@
+using Microsoft.EntityFrameworkCore;
+using NhamFast.Api.Data;
+
 var builder = WebApplication.CreateBuilder(args);
+
+if (builder.Environment.IsDevelopment())
+{
+    builder.Configuration.AddJsonFile(
+        "appsettings.Local.json",
+        optional: true,
+        reloadOnChange: true);
+}
+
+var connectionString = builder.Configuration.GetConnectionString("NhamFast");
+if (string.IsNullOrWhiteSpace(connectionString))
+{
+    throw new InvalidOperationException(
+        "The PostgreSQL connection string 'NhamFast' is missing. " +
+        "Set it with the ConnectionStrings__NhamFast environment variable.");
+}
+
+builder.Services.AddDbContext<NhamFastDbContext>(options =>
+    options.UseNpgsql(connectionString));
 
 // Add services to the container.
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
