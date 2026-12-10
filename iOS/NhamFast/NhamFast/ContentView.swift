@@ -265,8 +265,8 @@ struct CartScreen: View {
                         }
                         Section {
                             totalRow("Subtotal", amount: store.subtotal)
-                            totalRow("Delivery", amount: 1.00)
-                            totalRow("Total", amount: store.subtotal + 1.00, strong: true)
+                            totalRow("Delivery", amount: store.cartDeliveryFee)
+                            totalRow("Total", amount: store.cartTotal, strong: true)
                         }
                         Section {
                             NavigationLink { CheckoutScreen() } label: {
@@ -309,22 +309,28 @@ struct CheckoutScreen: View {
                                 Text("\(address.label) · \(address.addressLine)").tag(Optional(address.id))
                             }
                         }
-                        NavigationLink("Manage addresses") { AddAddressScreen() }
+                        NavigationLink("Manage addresses") {
+                            AddressListScreen()
+                        }
                     }
                 }
+                
                 Section("Payment") {
                     Label("Cash on delivery", systemImage: "banknote")
                     Text("Pay the driver when your order arrives.").font(.caption).foregroundStyle(.secondary)
                 }
+                
                 Section("Order note") {
                     TextField("Optional note for the restaurant", text: $notes, axis: .vertical).lineLimit(2...4)
                 }
+                
                 Section("Total") {
                     LabeledContent("Subtotal", value: Money.string(store.subtotal))
-                    LabeledContent("Delivery", value: Money.string(1.00))
-                    LabeledContent("Due on delivery", value: Money.string(store.subtotal + 1.00))
+                    LabeledContent("Delivery", value: Money.string(store.cartDeliveryFee))
+                    LabeledContent("Due on delivery", value: Money.string(store.cartTotal))
                         .font(.headline)
                 }
+
                 Section {
                     Button {
                         guard let selectedAddress else { return }
@@ -334,7 +340,10 @@ struct CheckoutScreen: View {
                         }
                     } label: {
                         if store.isBusy { ProgressView() }
-                        else { Text("Place order · \(Money.string(store.subtotal + 1.00))").font(.headline).frame(maxWidth: .infinity) }
+                        else { Text("Place order · \(Money.string(store.cartTotal))")
+                                .font(.headline)
+                                .frame(maxWidth: .infinity)
+                        }
                     }
                     .disabled(selectedAddress == nil || store.cart.isEmpty || store.isBusy)
                 }
@@ -350,7 +359,7 @@ struct CheckoutScreen: View {
         .sheet(item: $placedOrder) { OrderStatusScreen(order: $0) }
     }
 }
-
+    
 struct OrderStatusScreen: View {
     let order: OrderSummary
     @EnvironmentObject private var store: NhamFastStore

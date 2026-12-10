@@ -5,6 +5,7 @@ import SwiftUI
 @MainActor
 final class NhamFastStore: ObservableObject {
     @Published private(set) var restaurants: [Restaurant] = []
+    @Published private(set) var deliveryFees: [UUID: Decimal] = [:]
     @Published private(set) var cart: [CartLine] = []
     @Published private(set) var profile: UserProfile?
     @Published private(set) var addresses: [DeliveryAddress] = []
@@ -23,14 +24,40 @@ final class NhamFastStore: ObservableObject {
     var itemCount: Int { cart.reduce(0) { $0 + $1.quantity } }
     var subtotal: Decimal { cart.reduce(0) { $0 + $1.subtotal } }
 
+    var cartDeliveryFee: Decimal {
+        guard let restaurantId = cart.first?.item.restaurantId else {
+            return 0
+        }
+
+        return deliveryFees[restaurantId] ?? 0
+    }
+
+    var cartTotal: Decimal {
+        subtotal + cartDeliveryFee
+    }
+    
     func loadRestaurants(search: String = "") async {
         isBusy = true
         defer { isBusy = false }
-        do { restaurants = try await api.restaurants(search: search); errorMessage = nil }
-        catch { errorMessage = error.localizedDescription }
+
+        do {
+            restaurants = try await api.restaurants(search: search)
+
+            for restaurant in restaurants {
+                deliveryFees[restaurant.id] = restaurant.deliveryFee
+            }
+
+            errorMessage = nil
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
-    func restaurant(id: UUID) async throws -> RestaurantDetail { try await api.restaurant(id: id) }
+    func restaurant(id: UUID) async throws -> RestaurantDetail {
+        let detail = try await api.restaurant(id: id)
+        deliveryFees[detail.id] = detail.deliveryFee
+        return detail
+    }
 
     func addToCart(_ item: MenuItem) {
         if cart.contains(where: { $0.item.restaurantId != item.restaurantId }) {
