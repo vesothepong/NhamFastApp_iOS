@@ -130,6 +130,11 @@ final class NhamFastStore: ObservableObject {
         do { orders = try await api.orders(); errorMessage = nil }
         catch { errorMessage = error.localizedDescription }
     }
+    
+    func cancelOrder(id: UUID) async throws {
+        try await api.cancelOrder(id: id)
+        orders = try await api.orders()
+    }
 
     func placeOrder(addressId: UUID, notes: String?) async throws -> OrderSummary {
         guard !cart.isEmpty else { throw APIError.server("Add a dish before checking out.") }

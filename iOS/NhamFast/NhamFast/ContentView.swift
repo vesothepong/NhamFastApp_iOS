@@ -397,28 +397,103 @@ struct OrderStatusScreen: View {
 
 struct OrdersScreen: View {
     @EnvironmentObject private var store: NhamFastStore
+    @State private var orderToCancel: OrderSummary?
+    @State private var showingCancelConfirmation = false
+
     var body: some View {
         NavigationStack {
             Group {
                 if !store.isSignedIn {
-                    ContentUnavailableView("Sign in to see orders", systemImage: "receipt", description: Text("Your order history will appear here."))
+                    ContentUnavailableView(
+                        "Sign in to see orders",
+                        systemImage: "receipt",
+                        description: Text("Your order history will appear here.")
+                    )
                 } else if store.orders.isEmpty {
-                    ContentUnavailableView("No orders yet", systemImage: "takeoutbag.and.cup.and.straw", description: Text("Your first order is waiting to happen."))
+                    ContentUnavailableView(
+                        "No orders yet",
+                        systemImage: "takeoutbag.and.cup.and.straw",
+                        description: Text("Your first order is waiting to happen.")
+                    )
                 } else {
-                    List(store.orders) { order in
-                        NavigationLink { OrderStatusScreen(order: order) } label: {
-                            VStack(alignment: .leading, spacing: 5) {
-                                HStack { Text(order.restaurantName).font(.headline); Spacer(); Text(order.status.displayStatus).font(.caption.weight(.semibold)).foregroundStyle(NhamFastStyle.green) }
-                                Text("\(order.orderNumber) · \(order.createdAtUtc.formatted(date: .abbreviated, time: .shortened))")
-                                    .font(.caption).foregroundStyle(.secondary)
-                                Text(Money.string(order.totalAmount) + " · Cash on delivery").font(.caption.weight(.medium))
-                            }.padding(.vertical, 4)
+                    List {
+                        ForEach(store.orders) { order in
+                            NavigationLink {
+                                OrderStatusScreen(order: order)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 5) {
+                                    HStack {
+                                        Text(order.restaurantName)
+                                            .font(.headline)
+                                        Spacer()
+                                        Text(order.status.displayStatus)
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(NhamFastStyle.green)
+                                    }
+
+                                    Text(
+                                        "\(order.orderNumber) · " +
+                                        "\(order.createdAtUtc.formatted(date: .abbreviated, time: .shortened))"
+                                    )
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+
+                                    Text(
+                                        Money.string(order.totalAmount) +
+                                        " · Cash on delivery"
+                                    )
+                                    .font(.caption.weight(.medium))
+                                }
+                                .padding(.vertical, 4)
+                            }
+                            .swipeActions(
+                                edge: .trailing,
+                                allowsFullSwipe: false
+                            ) {
+                                if order.status == "Pending" {
+                                    Button("Cancel", role: .destructive) {
+                                        orderToCancel = order
+                                        showingCancelConfirmation = true
+                                    }
+                                }
+                            }
                         }
-                    }.refreshable { await store.refreshOrders() }
+                    }
+                    .refreshable {
+                        await store.refreshOrders()
+                    }
                 }
             }
             .navigationTitle("My orders")
-            .task { if store.isSignedIn { await store.refreshOrders() } }
+            .confirmationDialog(
+                "Cancel this order?",
+                isPresented: $showingCancelConfirmation,
+                titleVisibility: .visible
+            ) {
+                Button("Keep order", role: .cancel) {
+                    orderToCancel = nil
+                }
+
+                Button("Cancel order", role: .destructive) {
+                    guard let order = orderToCancel else { return }
+
+                    Task {
+                        do {
+                            try await store.cancelOrder(id: order.id)
+                        } catch {
+                            store.errorMessage = error.localizedDescription
+                        }
+                        orderToCancel = nil
+                    }
+                }
+            } message: {
+                Text("You can cancel only while the restaurant has not accepted the order.")
+            }
+            .task {
+                if store.isSignedIn {
+                    await store.refreshOrders()
+                }
+            }
         }
     }
 }

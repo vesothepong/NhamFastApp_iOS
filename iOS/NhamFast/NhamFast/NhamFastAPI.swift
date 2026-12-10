@@ -109,7 +109,12 @@ final class NhamFastAPI {
     }
 
     func order(id: UUID) async throws -> OrderDetail { try await send("/api/orders/\(id.uuidString)") }
-
+    func cancelOrder(id: UUID) async throws {
+        try await sendVoid(
+            "/api/orders/\(id.uuidString)/cancel",
+            method: "POST"
+        )
+    }
     func createOrder(addressId: UUID, items: [CartLine], notes: String?) async throws -> OrderSummary {
         let body = CreateOrderRequest(addressId: addressId,
             items: items.map { CreateOrderLine(menuItemId: $0.item.id, quantity: $0.quantity) },
