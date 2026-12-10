@@ -497,7 +497,7 @@ struct SignInScreen: View {
                 Section("Sign in") {
                     TextField("Email", text: $email).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled().textContentType(.emailAddress)
                     SecureField("Password", text: $password).textContentType(isCreatingAccount ? .newPassword : .password)
-                    if isCreatingAccount { Text("Use at least 8 characters and include a number.").font(.caption).foregroundStyle(.secondary) }
+                    if isCreatingAccount { Text("Use at least 8 characters, including a lowercase letter and a number.").font(.caption).foregroundStyle(.secondary) }
                 }
                 if let localError { Text(localError).foregroundStyle(.red) }
                 Section {
