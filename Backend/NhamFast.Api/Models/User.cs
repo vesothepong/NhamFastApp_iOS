@@ -1,23 +1,18 @@
+using Microsoft.AspNetCore.Identity;
 
 namespace NhamFast.Api.Models;
 
-public class User
+public class User : IdentityUser<Guid>
 {
-    public Guid Id { get; set; } = Guid.NewGuid();
+    public User() => Id = Guid.NewGuid();
 
     public string FullName { get; set; } = string.Empty;
-
-    public string Email { get; set; } = string.Empty;
-
-    public string PasswordHash { get; set; } = string.Empty;
-
-    public string PhoneNumber { get; set; } = string.Empty;
 
     public bool IsActive { get; set; } = true;
 
     public DateTimeOffset CreatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
 
-    // Navigation property
-    public ICollection<Address> Addresses { get; set; }
-        = new List<Address>();
+    public ICollection<Address> Addresses { get; set; } = new List<Address>();
+
+    public ICollection<Order> Orders { get; set; } = new List<Order>();
 }

@@ -1,6 +1,33 @@
 @NhamFast.Api_HostAddress = http://localhost:5153
 
-GET {{NhamFast.Api_HostAddress}}/weatherforecast/
-Accept: application/json
+### Check API health
+GET {{NhamFast.Api_HostAddress}}/health
 
-###
+### Browse restaurants
+GET {{NhamFast.Api_HostAddress}}/api/restaurants
+
+### Search the restaurant catalog
+GET {{NhamFast.Api_HostAddress}}/api/restaurants?q=khmer
+
+### Seed local development restaurants (Development only)
+POST {{NhamFast.Api_HostAddress}}/api/dev/seed
+
+### Create a customer account
+POST {{NhamFast.Api_HostAddress}}/api/auth/register
+Content-Type: application/json
+
+{
+  "email": "customer@example.com",
+  "password": "NhamFast123"
+}
+
+### Sign in and receive bearer tokens
+POST {{NhamFast.Api_HostAddress}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "customer@example.com",
+  "password": "NhamFast123"
+}
+
+### Authenticated requests use: Authorization: Bearer <accessToken>

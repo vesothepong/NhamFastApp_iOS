@@ -1,13 +1,13 @@
-
 services:
   postgres:
     image: postgres:17
     container_name: nhamfast-postgres
     restart: unless-stopped
+    env_file:
+      - .env
     environment:
       POSTGRES_DB: nhamfast_db
       POSTGRES_USER: nhamfast
-      POSTGRES_PASSWORD: 1234
     ports:
       - "5434:5432"
     volumes:
