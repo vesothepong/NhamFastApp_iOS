@@ -77,6 +77,24 @@ final class NhamFastStore: ObservableObject {
         staffRestaurants = try await api.staffRestaurants()
         restaurantOrders = try await api.staffOrders()
     }
+    func updateProfile(fullName: String, phoneNumber: String?) async throws {
+        let cleanedName = fullName.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        guard !cleanedName.isEmpty else {
+            throw APIError.server("Enter your name.")
+        }
+
+        let cleanedPhone = phoneNumber?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        isBusy = true
+        defer { isBusy = false }
+
+        profile = try await api.updateProfile(
+            fullName: cleanedName,
+            phoneNumber: cleanedPhone?.isEmpty == true ? nil : cleanedPhone
+        )
+    }
 
     func refreshRestaurantOrders() async {
         do { restaurantOrders = try await api.staffOrders(); errorMessage = nil }

@@ -530,6 +530,9 @@ struct ProfileScreen: View {
                         }.frame(maxWidth: .infinity).padding(.vertical, 12)
                     }
                     Section("Your account") {
+                        NavigationLink("Edit profile") {
+                            EditProfileScreen(profile: profile)
+                        }
                         NavigationLink("Saved addresses") { AddressListScreen() }
                         NavigationLink("My orders") { OrdersScreen() }
                         Label("Cash on delivery", systemImage: "banknote")
@@ -564,6 +567,65 @@ struct ProfileScreen: View {
             }
             .task { if store.isSignedIn && store.profile == nil { try? await store.loadAccountData() } }
         }
+    }
+}
+
+struct EditProfileScreen: View {
+    @EnvironmentObject private var store: NhamFastStore
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var fullName: String
+    @State private var phoneNumber: String
+    @State private var localError: String?
+
+    init(profile: UserProfile) {
+        _fullName = State(initialValue: profile.fullName)
+        _phoneNumber = State(initialValue: profile.phoneNumber ?? "")
+    }
+
+    var body: some View {
+        Form {
+            Section("Your details") {
+                TextField("Full name", text: $fullName)
+                    .textContentType(.name)
+
+                TextField("Phone number", text: $phoneNumber)
+                    .keyboardType(.phonePad)
+                    .textContentType(.telephoneNumber)
+            }
+
+            if let localError {
+                Text(localError)
+                    .foregroundStyle(.red)
+            }
+
+            Section {
+                Button("Save changes") {
+                    Task {
+                        do {
+                            try await store.updateProfile(
+                                fullName: fullName,
+                                phoneNumber: phoneNumber.isEmpty ? nil : phoneNumber
+                            )
+                            dismiss()
+                        } catch {
+                            localError = error.localizedDescription
+                        }
+                    }
+                }
+                .disabled(
+                    store.isBusy ||
+                    fullName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                )
+
+                if store.isBusy {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                }
+            }
+        }
+        .navigationTitle("Edit profile")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
