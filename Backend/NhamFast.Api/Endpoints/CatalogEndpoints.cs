@@ -17,9 +17,13 @@ public static class CatalogEndpoints
             if (!string.IsNullOrWhiteSpace(q))
             {
                 var term = q.Trim();
-                query = query.Where(r => EF.Functions.ILike(r.Name, $"%{term}%") ||
-                                         EF.Functions.ILike(r.Description, $"%{term}%") ||
-                                         EF.Functions.ILike(r.City, $"%{term}%"));
+                query = query.Where(r =>
+    EF.Functions.ILike(r.Name, $"%{term}%") ||
+    EF.Functions.ILike(r.Description, $"%{term}%") ||
+    EF.Functions.ILike(r.City, $"%{term}%") ||
+    r.MenuItems.Any(item =>
+        item.IsAvailable &&
+        EF.Functions.ILike(item.Name, $"%{term}%")));
             }
 
             var deliveryFee = configuration.GetValue<decimal?>("Pricing:DeliveryFee") ?? 1.00m;
