@@ -1,0 +1,107 @@
+import Foundation
+import Combine
+import SwiftUI
+
+@MainActor
+final class NhamFastStore: ObservableObject {
+    @Published private(set) var restaurants: [Restaurant] = []
+    @Published private(set) var cart: [CartLine] = []
+    @Published private(set) var profile: UserProfile?
+    @Published private(set) var addresses: [DeliveryAddress] = []
+    @Published private(set) var orders: [OrderSummary] = []
+    @Published private(set) var isSignedIn: Bool
+    @Published var isBusy = false
+    @Published var errorMessage: String?
+
+    private let api = NhamFastAPI()
+    private let vault = TokenVault()
+
+    init() { isSignedIn = TokenVault().load() != nil }
+
+    var itemCount: Int { cart.reduce(0) { $0 + $1.quantity } }
+    var subtotal: Decimal { cart.reduce(0) { $0 + $1.subtotal } }
+
+    func loadRestaurants(search: String = "") async {
+        isBusy = true
+        defer { isBusy = false }
+        do { restaurants = try await api.restaurants(search: search); errorMessage = nil }
+        catch { errorMessage = error.localizedDescription }
+    }
+
+    func restaurant(id: UUID) async throws -> RestaurantDetail { try await api.restaurant(id: id) }
+
+    func addToCart(_ item: MenuItem) {
+        if cart.contains(where: { $0.item.restaurantId != item.restaurantId }) {
+            errorMessage = "A basket can include dishes from one restaurant. Clear it before choosing another."
+            return
+        }
+        if let index = cart.firstIndex(where: { $0.item.id == item.id }) {
+            cart[index].quantity += 1
+        } else {
+            cart.append(CartLine(item: item, quantity: 1))
+        }
+        errorMessage = nil
+    }
+
+    func setQuantity(for itemId: UUID, quantity: Int) {
+        guard let index = cart.firstIndex(where: { $0.item.id == itemId }) else { return }
+        if quantity <= 0 { cart.remove(at: index) }
+        else { cart[index].quantity = min(quantity, 20) }
+    }
+
+    func signIn(email: String, password: String) async throws {
+        isBusy = true
+        defer { isBusy = false }
+        try await api.login(email: email.trimmingCharacters(in: .whitespacesAndNewlines), password: password)
+        isSignedIn = true
+        try await loadAccountData()
+    }
+
+    func register(fullName: String, email: String, phone: String?, password: String) async throws {
+        isBusy = true
+        defer { isBusy = false }
+        let normalizedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        try await api.register(email: normalizedEmail, password: password)
+        try await api.login(email: normalizedEmail, password: password)
+        isSignedIn = true
+        profile = try await api.updateProfile(fullName: fullName, phoneNumber: phone)
+        addresses = try await api.addresses()
+    }
+
+    func loadAccountData() async throws {
+        profile = try await api.profile()
+        addresses = try await api.addresses()
+        orders = try await api.orders()
+    }
+
+    func addAddress(_ request: AddressRequest) async throws {
+        _ = try await api.addAddress(request)
+        addresses = try await api.addresses()
+    }
+
+    func refreshOrders() async {
+        do { orders = try await api.orders(); errorMessage = nil }
+        catch { errorMessage = error.localizedDescription }
+    }
+
+    func placeOrder(addressId: UUID, notes: String?) async throws -> OrderSummary {
+        guard !cart.isEmpty else { throw APIError.server("Add a dish before checking out.") }
+        let created = try await api.createOrder(addressId: addressId, items: cart, notes: notes)
+        cart.removeAll()
+        orders.insert(created, at: 0)
+        return created
+    }
+
+    func signOut() {
+        api.logout()
+        isSignedIn = false
+        profile = nil
+        addresses = []
+        orders = []
+    }
+
+    func deleteAccount() async throws {
+        try await api.deleteAccount()
+        signOut()
+    }
+}

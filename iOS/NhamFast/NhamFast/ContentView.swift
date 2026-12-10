@@ -1,0 +1,611 @@
+import SwiftUI
+
+private enum NhamFastStyle {
+    static let orange = Color(red: 0.84, green: 0.31, blue: 0.17)
+    static let cream = Color(red: 0.98, green: 0.96, blue: 0.92)
+    static let ink = Color(red: 0.12, green: 0.17, blue: 0.14)
+    static let green = Color(red: 0.18, green: 0.46, blue: 0.31)
+}
+
+struct ContentView: View {
+    @EnvironmentObject private var store: NhamFastStore
+
+    var body: some View {
+        TabView {
+            DiscoverScreen()
+                .tabItem { Label("Explore", systemImage: "fork.knife") }
+            CartScreen()
+                .tabItem { Label("Basket · \(store.itemCount)", systemImage: "basket") }
+            OrdersScreen()
+                .tabItem { Label("Orders", systemImage: "receipt") }
+            ProfileScreen()
+                .tabItem { Label("Profile", systemImage: "person.crop.circle") }
+        }
+        .tint(NhamFastStyle.orange)
+        .alert("NhamFast", isPresented: Binding(
+            get: { store.errorMessage != nil },
+            set: { if !$0 { store.errorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) { store.errorMessage = nil }
+        } message: {
+            Text(store.errorMessage ?? "Please try again.")
+        }
+    }
+}
+
+struct DiscoverScreen: View {
+    @EnvironmentObject private var store: NhamFastStore
+    @State private var search = ""
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("DELIVER TO").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+                        Label("BKK 1, Phnom Penh", systemImage: "mappin.and.ellipse")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    Text("What sounds\ngood today?")
+                        .font(.system(size: 30, weight: .bold, design: .rounded))
+                        .foregroundStyle(NhamFastStyle.ink)
+                    HStack {
+                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                        TextField("Search dishes or restaurants", text: $search)
+                            .submitLabel(.search)
+                            .onSubmit { Task { await store.loadRestaurants(search: search) } }
+                    }
+                    .padding(13).background(.white, in: RoundedRectangle(cornerRadius: 14))
+                    HStack(spacing: 8) {
+                        category("All", selected: true)
+                        category("Khmer")
+                        category("Noodles")
+                        category("Fresh")
+                    }
+                    HStack {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("A little treat, on us").font(.headline)
+                            Text("Free delivery on your first order").font(.caption)
+                        }
+                        Spacer()
+                        Text("🍜").font(.system(size: 42))
+                    }
+                    .padding(16).foregroundStyle(.white)
+                    .background(LinearGradient(colors: [NhamFastStyle.orange, Color.orange.opacity(0.8)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 18))
+                    HStack {
+                        Text("Popular near you").font(.title3.bold())
+                        Spacer()
+                        Button("Refresh") { Task { await store.loadRestaurants(search: search) } }
+                            .font(.caption.weight(.semibold))
+                    }
+                    if store.isBusy && store.restaurants.isEmpty {
+                        ProgressView().frame(maxWidth: .infinity).padding()
+                    } else if store.restaurants.isEmpty {
+                        ContentUnavailableView("No restaurants yet", systemImage: "fork.knife", description: Text("Try again after the catalog is loaded."))
+                    } else {
+                        ForEach(store.restaurants) { restaurant in
+                            NavigationLink { RestaurantScreen(restaurant: restaurant) } label: {
+                                RestaurantRow(restaurant: restaurant)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .padding()
+            }
+            .background(NhamFastStyle.cream.opacity(0.55))
+            .navigationTitle("NhamFast")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink { CartScreen() } label: {
+                        Image(systemName: "basket").badge(store.itemCount)
+                    }
+                }
+            }
+            .task { if store.restaurants.isEmpty { await store.loadRestaurants() } }
+        }
+    }
+
+    private func category(_ title: String, selected: Bool = false) -> some View {
+        Text(title).font(.caption.weight(.semibold))
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .foregroundStyle(selected ? NhamFastStyle.green : .secondary)
+            .background(selected ? Color.green.opacity(0.12) : Color.gray.opacity(0.1), in: Capsule())
+    }
+}
+
+private struct RestaurantRow: View {
+    let restaurant: Restaurant
+    var body: some View {
+        HStack(spacing: 12) {
+            ZStack {
+                RemoteFoodImage(urlString: restaurant.logoUrl ?? restaurant.coverImageUrl, fallbackName: restaurant.name, fallbackEmoji: "🍲")
+                    .frame(width: 76, height: 72)
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+
+            }.frame(width: 76, height: 72)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(restaurant.name).font(.headline).foregroundStyle(NhamFastStyle.ink)
+                Text(restaurant.description).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                Text("\(restaurant.district) · 25–35 min · Delivery \(Money.string(restaurant.deliveryFee))")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
+        }
+        .padding(10)
+        .background(.white, in: RoundedRectangle(cornerRadius: 17))
+    }
+}
+
+struct RestaurantScreen: View {
+    let restaurant: Restaurant
+    @EnvironmentObject private var store: NhamFastStore
+    @State private var detail: RestaurantDetail?
+    @State private var loading = true
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                ZStack {
+                    RemoteFoodImage(urlString: detail?.coverImageUrl ?? restaurant.coverImageUrl, fallbackName: restaurant.name, fallbackEmoji: "🥢")
+                        .frame(height: 165)
+                        .frame(maxWidth: .infinity)
+                        .clipShape(RoundedRectangle(cornerRadius: 22))
+
+                }.frame(height: 165)
+                Text(restaurant.name).font(.title2.bold())
+                Text(restaurant.description).foregroundStyle(.secondary)
+                Label("\(restaurant.district), \(restaurant.city) · Delivery \(Money.string(restaurant.deliveryFee))", systemImage: "clock")
+                    .font(.caption).foregroundStyle(.secondary)
+
+                if loading { ProgressView().frame(maxWidth: .infinity).padding() }
+                else if let detail {
+                    ForEach(detail.categories) { category in
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(category.name).font(.title3.bold()).padding(.top, 4)
+                            ForEach(category.items) { item in
+                                NavigationLink { DishScreen(item: item) } label: { MenuItemRow(item: item) }
+                                    .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+            }.padding()
+        }
+        .navigationTitle(restaurant.name).navigationBarTitleDisplayMode(.inline)
+        .task {
+            do { detail = try await store.restaurant(id: restaurant.id) }
+            catch { store.errorMessage = error.localizedDescription }
+            loading = false
+        }
+    }
+}
+
+private struct MenuItemRow: View {
+    let item: MenuItem
+    var body: some View {
+        HStack(spacing: 12) {
+            RemoteFoodImage(urlString: item.imageUrl, fallbackName: item.name, fallbackEmoji: "🍛")
+                .frame(width: 58, height: 58)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item.name).font(.subheadline.bold()).foregroundStyle(.primary)
+                Text(item.description ?? "Made fresh to order").font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                Text(Money.string(item.price)).font(.subheadline.weight(.semibold)).foregroundStyle(NhamFastStyle.green)
+            }
+            Spacer()
+            Image(systemName: "plus.circle.fill").font(.title2).foregroundStyle(NhamFastStyle.orange)
+        }
+        .padding(10).background(.white, in: RoundedRectangle(cornerRadius: 15))
+    }
+}
+
+struct DishScreen: View {
+    let item: MenuItem
+    @EnvironmentObject private var store: NhamFastStore
+    @State private var quantity = 1
+    @State private var note = ""
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        Form {
+            Section {
+                RemoteFoodImage(urlString: item.imageUrl, fallbackName: item.name, fallbackEmoji: "🍛")
+                    .frame(height: 200)
+                    .frame(maxWidth: .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .listRowInsets(EdgeInsets())
+
+                Text(item.name).font(.title2.bold())
+                Text(item.description ?? "Prepared fresh in the restaurant kitchen.").foregroundStyle(.secondary)
+                Text(Money.string(item.price)).font(.headline).foregroundStyle(NhamFastStyle.green)
+            }
+            Section("Kitchen note") {
+                TextField("For example: mild spice", text: $note, axis: .vertical)
+                    .lineLimit(2...4)
+            }
+            Section("Quantity") {
+                Stepper("\(quantity)", value: $quantity, in: 1...20)
+            }
+            Section {
+                Button("Add to basket · \(Money.string(item.price * Decimal(quantity)))") {
+                    for _ in 0..<quantity { store.addToCart(item) }
+                    if store.errorMessage == nil { dismiss() }
+                }
+                .font(.headline).foregroundStyle(.white).frame(maxWidth: .infinity)
+                .listRowBackground(NhamFastStyle.orange)
+            }
+        }
+        .navigationTitle("Dish details").navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct CartScreen: View {
+    @EnvironmentObject private var store: NhamFastStore
+    var body: some View {
+        NavigationStack {
+            Group {
+                if store.cart.isEmpty {
+                    ContentUnavailableView("Your basket is empty", systemImage: "basket", description: Text("Explore restaurants and add a dish to get started."))
+                } else {
+                    List {
+                        if let first = store.cart.first {
+                            Section(first.item.name.isEmpty ? "Your basket" : "From one restaurant") {
+                                ForEach(store.cart) { line in
+                                    HStack {
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(line.item.name).font(.subheadline.bold())
+                                            Text(Money.string(line.item.price)).font(.caption).foregroundStyle(.secondary)
+                                        }
+                                        Spacer()
+                                        Button { store.setQuantity(for: line.id, quantity: line.quantity - 1) } label: { Image(systemName: "minus.circle") }
+                                        Text("\(line.quantity)").monospacedDigit().frame(minWidth: 20)
+                                        Button { store.setQuantity(for: line.id, quantity: line.quantity + 1) } label: { Image(systemName: "plus.circle") }
+                                    }
+                                }
+                            }
+                        }
+                        Section {
+                            totalRow("Subtotal", amount: store.subtotal)
+                            totalRow("Delivery", amount: 1.00)
+                            totalRow("Total", amount: store.subtotal + 1.00, strong: true)
+                        }
+                        Section {
+                            NavigationLink { CheckoutScreen() } label: {
+                                Text("Continue to checkout").font(.headline).frame(maxWidth: .infinity)
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Your basket")
+        }
+    }
+
+    private func totalRow(_ title: String, amount: Decimal, strong: Bool = false) -> some View {
+        HStack { Text(title).fontWeight(strong ? .bold : .regular); Spacer(); Text(Money.string(amount)).fontWeight(strong ? .bold : .regular) }
+    }
+}
+
+struct CheckoutScreen: View {
+    @EnvironmentObject private var store: NhamFastStore
+    @State private var selectedAddress: UUID?
+    @State private var notes = ""
+    @State private var placedOrder: OrderSummary?
+    @State private var showingSignIn = false
+
+    var body: some View {
+        Form {
+            if !store.isSignedIn {
+                Section("Your account") {
+                    Text("Sign in or create an account before placing an order.").font(.subheadline)
+                    Button("Sign in or create account") { showingSignIn = true }
+                }
+            } else {
+                Section("Deliver to") {
+                    if store.addresses.isEmpty {
+                        NavigationLink("Add a delivery address") { AddAddressScreen() }
+                    } else {
+                        Picker("Address", selection: $selectedAddress) {
+                            ForEach(store.addresses) { address in
+                                Text("\(address.label) · \(address.addressLine)").tag(Optional(address.id))
+                            }
+                        }
+                        NavigationLink("Manage addresses") { AddAddressScreen() }
+                    }
+                }
+                Section("Payment") {
+                    Label("Cash on delivery", systemImage: "banknote")
+                    Text("Pay the driver when your order arrives.").font(.caption).foregroundStyle(.secondary)
+                }
+                Section("Order note") {
+                    TextField("Optional note for the restaurant", text: $notes, axis: .vertical).lineLimit(2...4)
+                }
+                Section("Total") {
+                    LabeledContent("Subtotal", value: Money.string(store.subtotal))
+                    LabeledContent("Delivery", value: Money.string(1.00))
+                    LabeledContent("Due on delivery", value: Money.string(store.subtotal + 1.00))
+                        .font(.headline)
+                }
+                Section {
+                    Button {
+                        guard let selectedAddress else { return }
+                        Task {
+                            do { placedOrder = try await store.placeOrder(addressId: selectedAddress, notes: notes.isEmpty ? nil : notes) }
+                            catch { store.errorMessage = error.localizedDescription }
+                        }
+                    } label: {
+                        if store.isBusy { ProgressView() }
+                        else { Text("Place order · \(Money.string(store.subtotal + 1.00))").font(.headline).frame(maxWidth: .infinity) }
+                    }
+                    .disabled(selectedAddress == nil || store.cart.isEmpty || store.isBusy)
+                }
+            }
+        }
+        .navigationTitle("Checkout")
+        .task(id: store.isSignedIn) {
+            guard store.isSignedIn else { return }
+            try? await store.loadAccountData()
+            if selectedAddress == nil { selectedAddress = store.addresses.first(where: \.isDefault)?.id ?? store.addresses.first?.id }
+        }
+        .sheet(isPresented: $showingSignIn) { SignInScreen() }
+        .sheet(item: $placedOrder) { OrderStatusScreen(order: $0) }
+    }
+}
+
+struct OrderStatusScreen: View {
+    let order: OrderSummary
+    @EnvironmentObject private var store: NhamFastStore
+    @State private var detail: OrderDetail?
+
+    private let steps = ["Pending", "Accepted", "Preparing", "OutForDelivery", "Delivered"]
+    var body: some View {
+        List {
+            Section {
+                VStack(spacing: 7) {
+                    Image(systemName: "checkmark.circle.fill").font(.system(size: 42)).foregroundStyle(NhamFastStyle.green)
+                    Text(order.status == "Pending" ? "Order received" : order.status.displayStatus).font(.title3.bold())
+                    Text("\(order.orderNumber) · Cash on delivery").font(.caption).foregroundStyle(.secondary)
+                }.frame(maxWidth: .infinity).padding(.vertical, 12)
+            }
+            Section("Order progress") {
+                ForEach(steps, id: \.self) { step in
+                    Label(step.displayStatus, systemImage: statusSymbol(step))
+                        .foregroundStyle(isReached(step) ? NhamFastStyle.green : .secondary)
+                }
+            }
+            if let detail {
+                Section("Items") {
+                    ForEach(detail.items) { item in
+                        LabeledContent("\(item.quantity) × \(item.itemName)", value: Money.string(item.subtotal))
+                    }
+                    LabeledContent("Delivery", value: Money.string(detail.deliveryFee))
+                    LabeledContent("Total", value: Money.string(detail.totalAmount)).font(.headline)
+                }
+                Section("Delivery address") { Text("\(detail.addressLabel) · \(detail.addressLine), \(detail.district), \(detail.city)") }
+            }
+        }
+        .navigationTitle("Order status").navigationBarTitleDisplayMode(.inline)
+        .task { detail = try? await NhamFastAPI().order(id: order.id) }
+    }
+
+    private func isReached(_ step: String) -> Bool {
+        let current = steps.firstIndex(of: order.status) ?? 0
+        let index = steps.firstIndex(of: step) ?? 0
+        return index <= current
+    }
+    private func statusSymbol(_ step: String) -> String { isReached(step) ? "checkmark.circle.fill" : "circle" }
+}
+
+struct OrdersScreen: View {
+    @EnvironmentObject private var store: NhamFastStore
+    var body: some View {
+        NavigationStack {
+            Group {
+                if !store.isSignedIn {
+                    ContentUnavailableView("Sign in to see orders", systemImage: "receipt", description: Text("Your order history will appear here."))
+                } else if store.orders.isEmpty {
+                    ContentUnavailableView("No orders yet", systemImage: "takeoutbag.and.cup.and.straw", description: Text("Your first order is waiting to happen."))
+                } else {
+                    List(store.orders) { order in
+                        NavigationLink { OrderStatusScreen(order: order) } label: {
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack { Text(order.restaurantName).font(.headline); Spacer(); Text(order.status.displayStatus).font(.caption.weight(.semibold)).foregroundStyle(NhamFastStyle.green) }
+                                Text("\(order.orderNumber) · \(order.createdAtUtc.formatted(date: .abbreviated, time: .shortened))")
+                                    .font(.caption).foregroundStyle(.secondary)
+                                Text(Money.string(order.totalAmount) + " · Cash on delivery").font(.caption.weight(.medium))
+                            }.padding(.vertical, 4)
+                        }
+                    }.refreshable { await store.refreshOrders() }
+                }
+            }
+            .navigationTitle("My orders")
+            .task { if store.isSignedIn { await store.refreshOrders() } }
+        }
+    }
+}
+
+struct ProfileScreen: View {
+    @EnvironmentObject private var store: NhamFastStore
+    @State private var showSignIn = false
+    @State private var confirmDelete = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let profile = store.profile, store.isSignedIn {
+                    Section {
+                        VStack(spacing: 5) {
+                            Image(systemName: "person.crop.circle.fill").font(.system(size: 52)).foregroundStyle(NhamFastStyle.orange)
+                            Text(profile.fullName).font(.headline)
+                            Text(profile.email ?? "").font(.caption).foregroundStyle(.secondary)
+                        }.frame(maxWidth: .infinity).padding(.vertical, 12)
+                    }
+                    Section("Your account") {
+                        NavigationLink("Saved addresses") { AddressListScreen() }
+                        NavigationLink("My orders") { OrdersScreen() }
+                        Label("Cash on delivery", systemImage: "banknote")
+                        Label("Privacy & account", systemImage: "hand.raised")
+                    }
+                    Section {
+                        Button("Sign out", role: .destructive) { store.signOut() }
+                        Button("Delete account", role: .destructive) { confirmDelete = true }
+                    }
+                } else {
+                    Section {
+                        ContentUnavailableView("Welcome to NhamFast", systemImage: "person.crop.circle", description: Text("Sign in to save addresses and keep track of orders."))
+                        Button("Sign in or create account") { showSignIn = true }
+                    }
+                }
+            }
+            .navigationTitle("Your account")
+            .sheet(isPresented: $showSignIn) { SignInScreen() }
+            .confirmationDialog("Delete your account?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("Delete account", role: .destructive) {
+                    Task { do { try await store.deleteAccount() } catch { store.errorMessage = error.localizedDescription } }
+                }
+            } message: {
+                Text("Your profile and saved address details will be removed. Existing order records are retained with your personal details cleared.")
+            }
+            .task { if store.isSignedIn && store.profile == nil { try? await store.loadAccountData() } }
+        }
+    }
+}
+
+struct SignInScreen: View {
+    @EnvironmentObject private var store: NhamFastStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var isCreatingAccount = false
+    @State private var fullName = ""
+    @State private var phone = ""
+    @State private var email = ""
+    @State private var password = ""
+    @State private var localError: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if isCreatingAccount {
+                    Section("Your details") {
+                        TextField("Full name", text: $fullName).textContentType(.name)
+                        TextField("Phone number", text: $phone).keyboardType(.phonePad).textContentType(.telephoneNumber)
+                    }
+                }
+                Section("Sign in") {
+                    TextField("Email", text: $email).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled().textContentType(.emailAddress)
+                    SecureField("Password", text: $password).textContentType(isCreatingAccount ? .newPassword : .password)
+                    if isCreatingAccount { Text("Use at least 8 characters and include a number.").font(.caption).foregroundStyle(.secondary) }
+                }
+                if let localError { Text(localError).foregroundStyle(.red) }
+                Section {
+                    Button(isCreatingAccount ? "Create account" : "Sign in") {
+                        Task {
+                            do {
+                                if isCreatingAccount {
+                                    try await store.register(fullName: fullName, email: email, phone: phone.isEmpty ? nil : phone, password: password)
+                                } else {
+                                    try await store.signIn(email: email, password: password)
+                                    if store.profile?.fullName.isEmpty == true {
+                                        store.errorMessage = "Please finish your profile in Account settings."
+                                    }
+                                }
+                                dismiss()
+                            } catch { localError = error.localizedDescription }
+                        }
+                    }
+                    .disabled(store.isBusy || email.isEmpty || password.isEmpty || (isCreatingAccount && fullName.isEmpty))
+                    .frame(maxWidth: .infinity)
+                    if store.isBusy { ProgressView().frame(maxWidth: .infinity) }
+                }
+                Section {
+                    Button(isCreatingAccount ? "I already have an account" : "Create a new account") {
+                        isCreatingAccount.toggle(); localError = nil
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .navigationTitle(isCreatingAccount ? "Create account" : "Welcome back")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close") { dismiss() } } }
+        }
+    }
+}
+
+struct AddressListScreen: View {
+    @EnvironmentObject private var store: NhamFastStore
+    @State private var addAddress = false
+    var body: some View {
+        List {
+            ForEach(store.addresses) { address in
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack { Text(address.label).font(.headline); if address.isDefault { Text("Default").font(.caption).foregroundStyle(NhamFastStyle.green) } }
+                    Text(address.oneLine).font(.subheadline)
+                    Text("For \(address.recipientName) · \(address.phoneNumber)").font(.caption).foregroundStyle(.secondary)
+                }.padding(.vertical, 4)
+            }
+            Button("Add a delivery address") { addAddress = true }
+        }
+        .navigationTitle("Saved addresses")
+        .sheet(isPresented: $addAddress) { NavigationStack { AddAddressScreen() } }
+        .task { if store.isSignedIn { try? await store.loadAccountData() } }
+    }
+}
+
+struct AddAddressScreen: View {
+    @EnvironmentObject private var store: NhamFastStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var label = "Home"
+    @State private var recipient = ""
+    @State private var phone = ""
+    @State private var street = ""
+    @State private var district = ""
+    @State private var city = "Phnom Penh"
+    @State private var isDefault = true
+    @State private var localError: String?
+
+    var body: some View {
+        Form {
+            Section("Address label") { TextField("Home, Work…", text: $label); Toggle("Make this my default", isOn: $isDefault) }
+            Section("Delivery details") {
+                TextField("Recipient name", text: $recipient).textContentType(.name)
+                TextField("Phone number", text: $phone).keyboardType(.phonePad)
+                TextField("Street address", text: $street)
+                TextField("District", text: $district)
+                TextField("City", text: $city)
+            }
+            if let localError { Text(localError).foregroundStyle(.red) }
+            Section {
+                Button("Save address") {
+                    Task {
+                        do {
+                            try await store.addAddress(AddressRequest(label: label, recipientName: recipient,
+                                phoneNumber: phone, addressLine: street, district: district,
+                                city: city, isDefault: isDefault))
+                            dismiss()
+                        } catch { localError = error.localizedDescription }
+                    }
+                }
+                .disabled(store.isBusy || recipient.isEmpty || phone.isEmpty || street.isEmpty || district.isEmpty || city.isEmpty)
+            }
+        }
+        .navigationTitle("Add address")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private extension String {
+    var displayStatus: String {
+        switch self {
+        case "Pending": "Order placed"
+        case "OutForDelivery": "On the way"
+        default: self
+        }
+    }
+}
+#Preview {
+    ContentView()
+        .environmentObject(NhamFastStore())
+}

@@ -1,0 +1,156 @@
+import Foundation
+
+enum APIError: LocalizedError {
+    case invalidURL
+    case invalidResponse
+    case server(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidURL: return "The API address is invalid."
+        case .invalidResponse: return "The server returned an unexpected response."
+        case .server(let message): return message
+        }
+    }
+}
+
+final class NhamFastAPI {
+    // iOS Simulator can reach the Mac through localhost. For a physical iPhone, use your Mac's LAN IP.
+    private let baseURL = URL(string: "http://localhost:5153")!
+    private let session = URLSession.shared
+    private let vault = TokenVault()
+    private let decoder: JSONDecoder = {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let container = try decoder.singleValueContainer()
+            let value = try container.decode(String.self)
+            let formatter = ISO8601DateFormatter()
+            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            if let date = formatter.date(from: value) { return date }
+            formatter.formatOptions = [.withInternetDateTime]
+            if let date = formatter.date(from: value) { return date }
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "Invalid ISO date: \(value)")
+        }
+        return decoder
+    }()
+
+    func register(email: String, password: String) async throws {
+        let request = IdentityRegisterRequest(email: email, password: password)
+        try await sendVoid("/api/auth/register", method: "POST", body: request, requiresAuth: false)
+    }
+
+    func login(email: String, password: String) async throws {
+        let request = IdentityLoginRequest(email: email, password: password)
+        let tokens: IdentityTokenResponse = try await send("/api/auth/login", method: "POST", body: request, requiresAuth: false)
+        try vault.save(tokens)
+    }
+
+    func logout() { vault.clear() }
+
+    func updateProfile(fullName: String, phoneNumber: String?) async throws -> UserProfile {
+        try await send("/api/me", method: "PUT", body: UpdateProfileRequest(fullName: fullName, phoneNumber: phoneNumber))
+    }
+
+    func profile() async throws -> UserProfile { try await send("/api/me") }
+
+    func deleteAccount() async throws {
+        try await sendVoid("/api/me", method: "DELETE")
+        vault.clear()
+    }
+
+    func restaurants(search: String = "") async throws -> [Restaurant] {
+        var path = "/api/restaurants"
+        if !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            var components = URLComponents(string: path)!
+            components.queryItems = [URLQueryItem(name: "q", value: search)]
+            path = components.string!
+        }
+        return try await send(path)
+    }
+
+    func restaurant(id: UUID) async throws -> RestaurantDetail {
+        try await send("/api/restaurants/\(id.uuidString)")
+    }
+
+    func addresses() async throws -> [DeliveryAddress] { try await send("/api/addresses") }
+
+    func addAddress(_ request: AddressRequest) async throws -> DeliveryAddress {
+        try await send("/api/addresses", method: "POST", body: request)
+    }
+
+    func orders() async throws -> [OrderSummary] { try await send("/api/orders") }
+
+    func order(id: UUID) async throws -> OrderDetail { try await send("/api/orders/\(id.uuidString)") }
+
+    func createOrder(addressId: UUID, items: [CartLine], notes: String?) async throws -> OrderSummary {
+        let body = CreateOrderRequest(addressId: addressId,
+            items: items.map { CreateOrderLine(menuItemId: $0.item.id, quantity: $0.quantity) },
+            notes: notes)
+        return try await send("/api/orders", method: "POST", body: body)
+    }
+
+    private func send<Response: Decodable, Body: Encodable>(_ path: String,
+        method: String = "GET", body: Body?, requiresAuth: Bool = true) async throws -> Response {
+        let data = try await perform(path, method: method, body: body, requiresAuth: requiresAuth)
+        do { return try decoder.decode(Response.self, from: data) }
+        catch { throw APIError.server("The server response could not be read.") }
+    }
+
+    private func send<Response: Decodable>(_ path: String) async throws -> Response {
+        try await send(path, method: "GET", body: Optional<EmptyRequest>.none)
+    }
+
+    private func sendVoid(_ path: String, method: String,
+        requiresAuth: Bool = true) async throws {
+        _ = try await perform(path, method: method, body: Optional<EmptyRequest>.none,
+            requiresAuth: requiresAuth)
+    }
+
+    private func sendVoid<Body: Encodable>(_ path: String, method: String,
+        body: Body, requiresAuth: Bool = true) async throws {
+        _ = try await perform(path, method: method, body: body, requiresAuth: requiresAuth)
+    }
+
+    private func perform<Body: Encodable>(_ path: String, method: String,
+        body: Body?, requiresAuth: Bool, mayRefresh: Bool = true) async throws -> Data {
+        guard let url = URL(string: path, relativeTo: baseURL)?.absoluteURL else { throw APIError.invalidURL }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let body {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONEncoder().encode(body)
+        }
+        if requiresAuth, let tokens = vault.load() {
+            request.setValue("Bearer \(tokens.accessToken)", forHTTPHeaderField: "Authorization")
+        }
+
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw APIError.invalidResponse }
+        if http.statusCode == 401, requiresAuth, mayRefresh,
+           let oldTokens = vault.load(), await refresh(using: oldTokens.refreshToken) {
+            return try await perform(path, method: method, body: body,
+                requiresAuth: requiresAuth, mayRefresh: false)
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            if let problem = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let message = problem["detail"] as? String ?? problem["message"] as? String {
+                throw APIError.server(message)
+            }
+            throw APIError.server("Request failed (\(http.statusCode)). Please try again.")
+        }
+        return data
+    }
+
+    private func refresh(using refreshToken: String) async -> Bool {
+        do {
+            let tokens: IdentityTokenResponse = try await send("/api/auth/refresh", method: "POST",
+                body: RefreshRequest(refreshToken: refreshToken), requiresAuth: false)
+            try vault.save(tokens)
+            return true
+        } catch { vault.clear(); return false }
+    }
+}
+
+private struct EmptyRequest: Encodable {}
