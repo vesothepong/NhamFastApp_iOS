@@ -98,6 +98,16 @@ final class NhamFastStore: ObservableObject {
         addresses = try await api.addresses()
     }
 
+    func updateAddress(id: UUID, request: AddressRequest) async throws {
+        _ = try await api.updateAddress(id: id, request: request)
+        addresses = try await api.addresses()
+    }
+
+    func deleteAddress(id: UUID) async throws {
+        try await api.deleteAddress(id: id)
+        addresses.removeAll { $0.id == id }
+    }
+    
     func refreshOrders() async {
         do { orders = try await api.orders(); errorMessage = nil }
         catch { errorMessage = error.localizedDescription }

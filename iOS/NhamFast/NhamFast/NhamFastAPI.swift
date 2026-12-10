@@ -78,6 +78,20 @@ final class NhamFastAPI {
     func addAddress(_ request: AddressRequest) async throws -> DeliveryAddress {
         try await send("/api/addresses", method: "POST", body: request)
     }
+    func updateAddress(id: UUID, request: AddressRequest) async throws -> DeliveryAddress {
+        try await send(
+            "/api/addresses/\(id.uuidString)",
+            method: "PUT",
+            body: request
+        )
+    }
+
+    func deleteAddress(id: UUID) async throws {
+        try await sendVoid(
+            "/api/addresses/\(id.uuidString)",
+            method: "DELETE"
+        )
+    }
 
     func orders() async throws -> [OrderSummary] { try await send("/api/orders") }
 
@@ -147,13 +161,16 @@ final class NhamFastAPI {
                 requiresAuth: requiresAuth, mayRefresh: false)
         }
         guard (200..<300).contains(http.statusCode) else {
-            throw APIError.server(errorMessage(from: data, statusCode: http.statusCode))
+            throw APIError.server(
+                errorMessage(from: data, statusCode: http.statusCode)
+            )
         }
         return data
     }
-
+    
     private func errorMessage(from data: Data, statusCode: Int) -> String {
-        guard let problem = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+        guard let problem = try? JSONSerialization.jsonObject(with: data)
+            as? [String: Any] else {
             return "Request failed (\(statusCode)). Please try again."
         }
 
@@ -162,17 +179,25 @@ final class NhamFastAPI {
                 let messages = errors[field] as? [String] ?? []
                 return messages.map { "\(field): \($0)" }
             }
-            if !details.isEmpty { return details.joined(separator: "\n") }
+
+            if !details.isEmpty {
+                return details.joined(separator: "\n")
+            }
         }
 
-        if let message = problem["detail"] as? String ?? problem["message"] as? String {
+        if let message = problem["detail"] as? String
+            ?? problem["message"] as? String {
             return message
         }
+
         if let title = problem["title"] as? String {
             return title
         }
+
         return "Request failed (\(statusCode)). Please try again."
     }
+
+    
 
     private func refresh(using refreshToken: String) async -> Bool {
         do {

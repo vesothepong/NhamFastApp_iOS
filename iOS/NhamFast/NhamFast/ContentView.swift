@@ -56,12 +56,7 @@ struct DiscoverScreen: View {
                             .onSubmit { Task { await store.loadRestaurants(search: search) } }
                     }
                     .padding(13).background(.white, in: RoundedRectangle(cornerRadius: 14))
-                    HStack(spacing: 8) {
-                        category("All", selected: true)
-                        category("Khmer")
-                        category("Noodles")
-                        category("Fresh")
-                    }
+                    
                     HStack {
                         VStack(alignment: .leading, spacing: 5) {
                             Text("A little treat, on us").font(.headline)
@@ -593,8 +588,20 @@ struct SignInScreen: View {
                 }
                 Section("Sign in") {
                     TextField("Email", text: $email).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled().textContentType(.emailAddress)
-                    SecureField("Password", text: $password).textContentType(isCreatingAccount ? .newPassword : .password)
-                    if isCreatingAccount { Text("Use at least 8 characters, including a lowercase letter and a number.").font(.caption).foregroundStyle(.secondary) }
+
+                    SecureField("Password", text: $password)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+
+                    if isCreatingAccount {
+                        Text("Use at least 8 characters, including a lowercase letter and a number.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Text("Use at least 8 characters, including a lowercase letter and a number.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
                 }
                 if let localError { Text(localError).foregroundStyle(.red) }
                 Section {
@@ -633,62 +640,162 @@ struct SignInScreen: View {
 
 struct AddressListScreen: View {
     @EnvironmentObject private var store: NhamFastStore
-    @State private var addAddress = false
+    @State private var showingEditor = false
+    @State private var selectedAddress: DeliveryAddress?
+
     var body: some View {
         List {
             ForEach(store.addresses) { address in
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack { Text(address.label).font(.headline); if address.isDefault { Text("Default").font(.caption).foregroundStyle(NhamFastStyle.green) } }
-                    Text(address.oneLine).font(.subheadline)
-                    Text("For \(address.recipientName) · \(address.phoneNumber)").font(.caption).foregroundStyle(.secondary)
-                }.padding(.vertical, 4)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text(address.label)
+                            .font(.headline)
+
+                        if address.isDefault {
+                            Text("Default")
+                                .font(.caption)
+                                .foregroundStyle(NhamFastStyle.green)
+                        }
+                    }
+
+                    Text(address.oneLine)
+                        .font(.subheadline)
+
+                    Text("For \(address.recipientName) · \(address.phoneNumber)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                    Button("Edit address") {
+                        selectedAddress = address
+                        showingEditor = true
+                    }
+                }
+                .padding(.vertical, 4)
+                .swipeActions {
+                    Button("Delete", role: .destructive) {
+                        Task {
+                            do {
+                                try await store.deleteAddress(id: address.id)
+                            } catch {
+                                store.errorMessage = error.localizedDescription
+                            }
+                        }
+                    }
+                }
             }
-            Button("Add a delivery address") { addAddress = true }
+
+            Button("Add a delivery address") {
+                selectedAddress = nil
+                showingEditor = true
+            }
         }
         .navigationTitle("Saved addresses")
-        .sheet(isPresented: $addAddress) { NavigationStack { AddAddressScreen() } }
-        .task { if store.isSignedIn { try? await store.loadAccountData() } }
+        .sheet(
+            isPresented: $showingEditor,
+            onDismiss: { selectedAddress = nil }
+        ) {
+            NavigationStack {
+                AddAddressScreen(address: selectedAddress)
+            }
+        }
+        .task {
+            if store.isSignedIn {
+                try? await store.loadAccountData()
+            }
+        }
     }
 }
 
 struct AddAddressScreen: View {
     @EnvironmentObject private var store: NhamFastStore
     @Environment(\.dismiss) private var dismiss
-    @State private var label = "Home"
-    @State private var recipient = ""
-    @State private var phone = ""
-    @State private var street = ""
-    @State private var district = ""
-    @State private var city = "Phnom Penh"
-    @State private var isDefault = true
+
+    private let address: DeliveryAddress?
+
+    @State private var label: String
+    @State private var recipient: String
+    @State private var phone: String
+    @State private var street: String
+    @State private var district: String
+    @State private var city: String
+    @State private var isDefault: Bool
     @State private var localError: String?
+
+    init(address: DeliveryAddress? = nil) {
+        self.address = address
+        _label = State(initialValue: address?.label ?? "Home")
+        _recipient = State(initialValue: address?.recipientName ?? "")
+        _phone = State(initialValue: address?.phoneNumber ?? "")
+        _street = State(initialValue: address?.addressLine ?? "")
+        _district = State(initialValue: address?.district ?? "")
+        _city = State(initialValue: address?.city ?? "Phnom Penh")
+        _isDefault = State(initialValue: address?.isDefault ?? true)
+    }
 
     var body: some View {
         Form {
-            Section("Address label") { TextField("Home, Work…", text: $label); Toggle("Make this my default", isOn: $isDefault) }
+            Section("Address label") {
+                TextField("Home, Work…", text: $label)
+                Toggle("Make this my default", isOn: $isDefault)
+            }
+
             Section("Delivery details") {
-                TextField("Recipient name", text: $recipient).textContentType(.name)
-                TextField("Phone number", text: $phone).keyboardType(.phonePad)
+                TextField("Recipient name", text: $recipient)
+                    .textContentType(.name)
+
+                TextField("Phone number", text: $phone)
+                    .keyboardType(.phonePad)
+
                 TextField("Street address", text: $street)
                 TextField("District", text: $district)
                 TextField("City", text: $city)
             }
-            if let localError { Text(localError).foregroundStyle(.red) }
+
+            if let localError {
+                Text(localError)
+                    .foregroundStyle(.red)
+            }
+
             Section {
-                Button("Save address") {
+                Button(address == nil ? "Save address" : "Save changes") {
                     Task {
+                        let request = AddressRequest(
+                            label: label,
+                            recipientName: recipient,
+                            phoneNumber: phone,
+                            addressLine: street,
+                            district: district,
+                            city: city,
+                            isDefault: isDefault
+                        )
+
                         do {
-                            try await store.addAddress(AddressRequest(label: label, recipientName: recipient,
-                                phoneNumber: phone, addressLine: street, district: district,
-                                city: city, isDefault: isDefault))
+                            if let address {
+                                try await store.updateAddress(
+                                    id: address.id,
+                                    request: request
+                                )
+                            } else {
+                                try await store.addAddress(request)
+                            }
+
                             dismiss()
-                        } catch { localError = error.localizedDescription }
+                        } catch {
+                            localError = error.localizedDescription
+                        }
                     }
                 }
-                .disabled(store.isBusy || recipient.isEmpty || phone.isEmpty || street.isEmpty || district.isEmpty || city.isEmpty)
+                .disabled(
+                    label.isEmpty ||
+                    recipient.isEmpty ||
+                    phone.isEmpty ||
+                    street.isEmpty ||
+                    district.isEmpty ||
+                    city.isEmpty
+                )
             }
         }
-        .navigationTitle("Add address")
+        .navigationTitle(address == nil ? "Add address" : "Edit address")
         .navigationBarTitleDisplayMode(.inline)
     }
 }
