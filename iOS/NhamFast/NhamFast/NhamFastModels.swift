@@ -138,6 +138,44 @@ struct OrderDetail: Codable, Identifiable {
     let items: [OrderLine]
 }
 
+struct RestaurantStaffRestaurant: Codable, Identifiable {
+    let id: UUID
+    let name: String
+    let city: String
+    let district: String
+}
+
+struct RestaurantOrder: Codable, Identifiable {
+    let id: UUID
+    let orderNumber: String
+    let status: String
+    let restaurantName: String
+    let customerName: String
+    let recipientName: String
+    let phoneNumber: String
+    let addressLine: String
+    let district: String
+    let city: String
+    let createdAtUtc: Date
+    let subtotal: Decimal
+    let deliveryFee: Decimal
+    let totalAmount: Decimal
+    let notes: String?
+    let items: [RestaurantOrderItem]
+}
+
+struct RestaurantOrderItem: Codable, Identifiable {
+    let id: UUID
+    let itemName: String
+    let unitPrice: Decimal
+    let quantity: Int
+    let subtotal: Decimal
+}
+
+struct StaffOrderStatusRequest: Encodable {
+    let status: String
+}
+
 struct CartLine: Identifiable {
     let item: MenuItem
     var quantity: Int

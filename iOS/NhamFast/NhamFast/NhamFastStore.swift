@@ -9,6 +9,8 @@ final class NhamFastStore: ObservableObject {
     @Published private(set) var profile: UserProfile?
     @Published private(set) var addresses: [DeliveryAddress] = []
     @Published private(set) var orders: [OrderSummary] = []
+    @Published private(set) var staffRestaurants: [RestaurantStaffRestaurant] = []
+    @Published private(set) var restaurantOrders: [RestaurantOrder] = []
     @Published private(set) var isSignedIn: Bool
     @Published var isBusy = false
     @Published var errorMessage: String?
@@ -72,6 +74,23 @@ final class NhamFastStore: ObservableObject {
         profile = try await api.profile()
         addresses = try await api.addresses()
         orders = try await api.orders()
+        staffRestaurants = try await api.staffRestaurants()
+        restaurantOrders = try await api.staffOrders()
+    }
+
+    func refreshRestaurantOrders() async {
+        do { restaurantOrders = try await api.staffOrders(); errorMessage = nil }
+        catch { errorMessage = error.localizedDescription }
+    }
+
+    func updateRestaurantOrderStatus(_ order: RestaurantOrder, to status: String) async {
+        do {
+            let updated = try await api.updateStaffOrderStatus(id: order.id, status: status)
+            if let index = restaurantOrders.firstIndex(where: { $0.id == updated.id }) {
+                restaurantOrders[index] = updated
+            }
+            errorMessage = nil
+        } catch { errorMessage = error.localizedDescription }
     }
 
     func addAddress(_ request: AddressRequest) async throws {
@@ -98,6 +117,8 @@ final class NhamFastStore: ObservableObject {
         profile = nil
         addresses = []
         orders = []
+        staffRestaurants = []
+        restaurantOrders = []
     }
 
     func deleteAccount() async throws {

@@ -81,6 +81,19 @@ final class NhamFastAPI {
 
     func orders() async throws -> [OrderSummary] { try await send("/api/orders") }
 
+    func staffRestaurants() async throws -> [RestaurantStaffRestaurant] {
+        try await send("/api/staff/restaurants")
+    }
+
+    func staffOrders() async throws -> [RestaurantOrder] {
+        try await send("/api/staff/orders")
+    }
+
+    func updateStaffOrderStatus(id: UUID, status: String) async throws -> RestaurantOrder {
+        try await send("/api/staff/orders/\(id.uuidString)/status", method: "PUT",
+            body: StaffOrderStatusRequest(status: status))
+    }
+
     func order(id: UUID) async throws -> OrderDetail { try await send("/api/orders/\(id.uuidString)") }
 
     func createOrder(addressId: UUID, items: [CartLine], notes: String?) async throws -> OrderSummary {

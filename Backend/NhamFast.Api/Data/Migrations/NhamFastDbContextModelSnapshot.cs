@@ -17,7 +17,7 @@ namespace NhamFast.Api.Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -478,6 +478,24 @@ namespace NhamFast.Api.Data.Migrations
                     b.ToTable("Restaurants");
                 });
 
+            modelBuilder.Entity("NhamFast.Api.Models.RestaurantStaffMember", b =>
+                {
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("AssignedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("RestaurantId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("RestaurantStaffMembers");
+                });
+
             modelBuilder.Entity("NhamFast.Api.Models.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -707,6 +725,25 @@ namespace NhamFast.Api.Data.Migrations
                     b.Navigation("Order");
                 });
 
+            modelBuilder.Entity("NhamFast.Api.Models.RestaurantStaffMember", b =>
+                {
+                    b.HasOne("NhamFast.Api.Models.Restaurant", "Restaurant")
+                        .WithMany("StaffMembers")
+                        .HasForeignKey("RestaurantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("NhamFast.Api.Models.User", "User")
+                        .WithMany("RestaurantMemberships")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Restaurant");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("NhamFast.Api.Models.MenuCategory", b =>
                 {
                     b.Navigation("MenuItems");
@@ -726,6 +763,8 @@ namespace NhamFast.Api.Data.Migrations
                     b.Navigation("MenuItems");
 
                     b.Navigation("Orders");
+
+                    b.Navigation("StaffMembers");
                 });
 
             modelBuilder.Entity("NhamFast.Api.Models.User", b =>
@@ -733,6 +772,8 @@ namespace NhamFast.Api.Data.Migrations
                     b.Navigation("Addresses");
 
                     b.Navigation("Orders");
+
+                    b.Navigation("RestaurantMemberships");
                 });
 #pragma warning restore 612, 618
         }

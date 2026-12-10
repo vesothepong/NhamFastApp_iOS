@@ -15,6 +15,7 @@ public class NhamFastDbContext(DbContextOptions<NhamFastDbContext> options)
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
     public DbSet<Payment> Payments => Set<Payment>();
+    public DbSet<RestaurantStaffMember> RestaurantStaffMembers => Set<RestaurantStaffMember>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -120,6 +121,15 @@ public class NhamFastDbContext(DbContextOptions<NhamFastDbContext> options)
             entity.Property(payment => payment.Amount).HasPrecision(10, 2);
             entity.HasOne(payment => payment.Order).WithOne(order => order.Payment)
                 .HasForeignKey<Payment>(payment => payment.OrderId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<RestaurantStaffMember>(entity =>
+        {
+            entity.HasKey(member => new { member.RestaurantId, member.UserId });
+            entity.HasOne(member => member.Restaurant).WithMany(restaurant => restaurant.StaffMembers)
+                .HasForeignKey(member => member.RestaurantId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(member => member.User).WithMany(user => user.RestaurantMemberships)
+                .HasForeignKey(member => member.UserId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

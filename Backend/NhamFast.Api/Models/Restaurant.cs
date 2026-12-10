@@ -40,4 +40,7 @@ public class Restaurant
 
     public ICollection<Order> Orders { get; set; }
         = new List<Order>();
+
+    public ICollection<RestaurantStaffMember> StaffMembers { get; set; }
+        = new List<RestaurantStaffMember>();
 }

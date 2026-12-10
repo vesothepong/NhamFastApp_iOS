@@ -46,3 +46,16 @@ public sealed record OrderDetailDto(Guid Id, string OrderNumber, string Status,
     IReadOnlyList<OrderLineDto> Items);
 
 public sealed record UpdateOrderStatusRequest(string Status);
+
+public sealed record RestaurantOrderItemDto(Guid Id, string ItemName, decimal UnitPrice,
+    int Quantity, decimal Subtotal);
+
+public sealed record RestaurantStaffRestaurantDto(Guid Id, string Name, string City, string District);
+
+public sealed record RestaurantOrderDto(Guid Id, string OrderNumber, string Status,
+    string RestaurantName, string CustomerName, string RecipientName, string PhoneNumber,
+    string AddressLine, string District, string City, DateTimeOffset CreatedAtUtc,
+    decimal Subtotal, decimal DeliveryFee, decimal TotalAmount, string? Notes,
+    IReadOnlyList<RestaurantOrderItemDto> Items);
+
+public sealed record AssignRestaurantStaffRequest(string Email);

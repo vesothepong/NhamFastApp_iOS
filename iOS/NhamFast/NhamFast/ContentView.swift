@@ -428,6 +428,96 @@ struct OrdersScreen: View {
     }
 }
 
+struct RestaurantOrdersScreen: View {
+    @EnvironmentObject private var store: NhamFastStore
+
+    var body: some View {
+        List {
+            if store.restaurantOrders.isEmpty {
+                ContentUnavailableView("No incoming orders", systemImage: "tray",
+                    description: Text("New customer orders for your restaurant will appear here."))
+            } else {
+                ForEach(store.restaurantOrders) { order in
+                    RestaurantOrderCard(order: order) { status in
+                        Task { await store.updateRestaurantOrderStatus(order, to: status) }
+                    }
+                    .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+                }
+            }
+        }
+        .navigationTitle("Restaurant orders")
+        .refreshable { await store.refreshRestaurantOrders() }
+        .task { await store.refreshRestaurantOrders() }
+    }
+}
+
+private struct RestaurantOrderCard: View {
+    let order: RestaurantOrder
+    let onChangeStatus: (String) -> Void
+
+    private var nextStep: (title: String, status: String)? {
+        switch order.status {
+        case "Pending": ("Accept order", "Accepted")
+        case "Accepted": ("Start preparing", "Preparing")
+        case "Preparing": ("Send with courier", "OutForDelivery")
+        case "OutForDelivery": ("Mark delivered", "Delivered")
+        default: nil
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(order.orderNumber).font(.headline)
+                    Text(order.restaurantName).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Text(order.status.displayStatus)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(NhamFastStyle.green)
+            }
+            Text("\(order.createdAtUtc.formatted(date: .abbreviated, time: .shortened)) · \(order.customerName)")
+                .font(.caption)
+            ForEach(order.items) { item in
+                HStack {
+                    Text("\(item.quantity) × \(item.itemName)")
+                    Spacer()
+                    Text(Money.string(item.subtotal)).foregroundStyle(.secondary)
+                }
+                .font(.subheadline)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Deliver to \(order.recipientName) · \(order.phoneNumber)").font(.caption.weight(.medium))
+                Text("\(order.addressLine), \(order.district), \(order.city)")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if let notes = order.notes, !notes.isEmpty {
+                Text("Note: \(notes)").font(.caption).foregroundStyle(.secondary)
+            }
+            HStack {
+                Text("Total · \(Money.string(order.totalAmount))").font(.subheadline.bold())
+                Spacer()
+                if let nextStep {
+                    Button(nextStep.title) { onChangeStatus(nextStep.status) }
+                        .buttonStyle(.borderedProminent)
+                        .tint(NhamFastStyle.orange)
+                }
+                if order.status == "Pending" || order.status == "Accepted" {
+                    Menu {
+                        Button("Reject order", role: .destructive) { onChangeStatus("Cancelled") }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                }
+            }
+        }
+        .padding(12)
+        .background(.background, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(.quaternary, lineWidth: 1))
+    }
+}
+
 struct ProfileScreen: View {
     @EnvironmentObject private var store: NhamFastStore
     @State private var showSignIn = false
@@ -449,6 +539,13 @@ struct ProfileScreen: View {
                         NavigationLink("My orders") { OrdersScreen() }
                         Label("Cash on delivery", systemImage: "banknote")
                         Label("Privacy & account", systemImage: "hand.raised")
+                    }
+                    if !store.staffRestaurants.isEmpty {
+                        Section("Restaurant tools") {
+                            NavigationLink("Manage incoming orders") {
+                                RestaurantOrdersScreen()
+                            }
+                        }
                     }
                     Section {
                         Button("Sign out", role: .destructive) { store.signOut() }

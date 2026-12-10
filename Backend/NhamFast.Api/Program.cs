@@ -58,6 +58,7 @@ app.MapCatalogEndpoints();
 app.MapAccountEndpoints();
 app.MapAddressEndpoints();
 app.MapOrderEndpoints();
+app.MapRestaurantStaffEndpoints();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 app.Run();

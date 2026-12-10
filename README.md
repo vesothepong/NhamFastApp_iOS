@@ -38,10 +38,11 @@ NhamFast/
 - Customer registration, sign-in, and profile management.
 - Saved delivery addresses and a single-restaurant basket.
 - Cash-on-delivery checkout, order history, cancellation while pending, and status tracking.
+- Restaurant staff order inbox with accept, prepare, handoff, and delivery status updates.
 - Sample catalog and food photography for the five demo menu items.
 
 ## Run the MVP
 
 Follow [Backend setup and API routes](Backend/README.md) to configure PostgreSQL and start the API. Then open `iOS/NhamFast/NhamFast.xcodeproj` in Xcode and run the `NhamFast` scheme on an iOS Simulator.
 
-This is a development MVP. It does not yet include restaurant administration, courier tracking, or online payments.
+This is a development MVP. Restaurant staff assignment is development-only; courier tracking and online payments remain future features.

@@ -31,3 +31,15 @@ Content-Type: application/json
 }
 
 ### Authenticated requests use: Authorization: Bearer <accessToken>
+
+### Assign an already registered account to a restaurant (Development only)
+POST {{NhamFast.Api_HostAddress}}/api/dev/restaurants/<restaurant-id>/staff
+Content-Type: application/json
+
+{
+  "email": "staff@example.com"
+}
+
+### List orders for restaurants assigned to the signed-in staff account
+GET {{NhamFast.Api_HostAddress}}/api/staff/orders
+Authorization: Bearer <accessToken>
