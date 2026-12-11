@@ -14,16 +14,19 @@ The iOS app uses ASP.NET Core Identity API bearer tokens and stores them in the 
 - A development-only order status endpoint for trying the status flow before a restaurant management tool exists.
 - Restaurant staff order inbox with authorized accept, prepare, handoff, delivery, and early cancellation transitions.
 - A development-only route for assigning an existing local account to a sample restaurant so the staff flow can be exercised.
+- A configured bootstrap Platform Admin, admin assignment of restaurant managers/staff, courier application review, and a dispatch board.
+- Courier assignment acceptance/decline, pickup, foreground location sharing, and delivery confirmation with a protected, expiring 4-digit code.
 - Database foundations for restaurant manager/staff memberships, Phnom Penh delivery zones, NhamFast courier profiles and assignments, delivery status/location, order status history, and COD/KHQR payment events.
 - SwiftUI screens for discovery, search, menus, dish details, basket, checkout, sign-in, addresses, orders, and profile.
 - Keychain storage for customer bearer tokens.
 
-The courier and payment tables are foundations only: courier assignment APIs and app screens, live location updates, KHQR provider integration, and payment reconciliation are not implemented yet. Restaurant staff onboarding is still development-only; production restaurant onboarding and the admin-to-manager assignment flow remain future work. The local development data is illustrative.
+KHQR provider integration and payment reconciliation are not implemented. Restaurant catalog creation and full restaurant onboarding remain future work. The local development data is illustrative.
 
 ## Backend setup
 
 1. Copy `Database/.env.example` to `Database/.env` and set a local PostgreSQL password.
 2. Copy `Backend/NhamFast.Api/appsettings.Local.example.json` to `Backend/NhamFast.Api/appsettings.Local.json`. Put the same password in both files and keep the local files uncommitted.
+   Set `BootstrapAdmin:Email` in the local file to the email of your admin account. Register that account in the app, restart the backend, then sign out and sign back in so the new admin access is loaded.
 3. Start PostgreSQL from the repository root:
 
    ```bash
@@ -78,6 +81,16 @@ The sample API client targets the iOS Simulator at `http://localhost:5153`. A ph
 | `GET /api/staff/orders` | List orders for assigned restaurants |
 | `PUT /api/staff/orders/{id}/status` | Move an assigned order through its allowed status steps |
 | `POST /api/dev/restaurants/{id}/staff` | Development-only assignment of an existing account to a restaurant |
+| `POST /api/admin/restaurants/{id}/staff` | Assign an existing account as a restaurant manager or staff member |
+| `GET /api/admin/couriers` | Review courier applications and account status |
+| `PUT /api/admin/couriers/{userId}/status` | Approve, suspend, or reactivate a courier |
+| `GET /api/admin/dispatch` | View ready orders and available couriers |
+| `POST /api/admin/delivery-jobs/{id}/assign` | Offer a ready order to an available courier |
+| `POST /api/courier/application` | Apply to become a NhamFast courier |
+| `GET, PUT /api/courier/profile`, `/api/courier/availability` | Read courier status or change availability |
+| `GET /api/courier/assignments` | View current courier offers and active delivery |
+| `POST /api/courier/assignments/{id}/accept`, `/decline`, `/pickup`, `/complete` | Respond to an offer and progress delivery |
+| `PUT /api/courier/jobs/{id}/location` | Share the latest location during an active delivery |
 
 Protected routes require `Authorization: Bearer <accessToken>`. The API calculates order prices from the database and rejects mixed-restaurant baskets. Delivery fee is configured in `appsettings.json`.
 
@@ -86,10 +99,14 @@ Protected routes require `Authorization: Bearer <accessToken>`. The API calculat
 1. Create a normal customer account in the iOS app.
 2. Get a sample restaurant ID from `GET http://localhost:5153/api/restaurants`.
 3. In `NhamFast.Api.http`, replace `<restaurant-id>` with that ID and `staff@example.com` with the account email, then send the Development-only assignment request.
-4. Sign out and sign back in. The account will show **Manage incoming orders** on the Profile screen.
-5. Place a customer order, then accept it and move it through preparation, courier handoff, and delivery. Staff can reject an order while it is pending or accepted.
+4. Set `BootstrapAdmin:Email` to the admin account, restart the backend, and sign out/in in the app. The Profile screen will show the **Admin dashboard**.
+5. In the admin dashboard, assign an existing account as the restaurant's **Manager**. That manager can then assign staff through the same dashboard.
+6. Apply for courier access from a courier account. The admin approves the application and offers a ready order from the dispatch board.
+7. The courier accepts the offer, picks up the food, shares foreground location while delivering, and enters the customer's code to finish. The customer sees the code and recent courier location in order tracking.
 
-The assignment route is not available outside Development. Staff order routes require a signed-in account assigned to the order's restaurant; the API returns only orders for assigned restaurants.
+The legacy development assignment route is not available outside Development. Production admin routes require the `PlatformAdmin` role. The configured bootstrap email receives that role when the backend starts and the matching account exists. Staff order routes return orders only for restaurants assigned to the signed-in account.
+
+Delivery confirmation values are protected by ASP.NET Core Data Protection. For production, persist and share the Data Protection key ring across app instances so issued codes remain readable after restarts. iOS location sharing requires the courier to allow location access and keep the app active during the delivery.
 
 ## Important schema note
 

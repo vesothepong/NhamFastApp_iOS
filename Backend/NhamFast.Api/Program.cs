@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using NhamFast.Api.Data;
 using NhamFast.Api.Endpoints;
 using NhamFast.Api.Models;
+using NhamFast.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -30,13 +31,16 @@ builder.Services.AddIdentityApiEndpoints<User>(options =>
     options.Password.RequireNonAlphanumeric = false;
     options.Lockout.MaxFailedAccessAttempts = 5;
     options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(10);
-}).AddEntityFrameworkStores<NhamFastDbContext>();
+}).AddRoles<IdentityRole<Guid>>().AddEntityFrameworkStores<NhamFastDbContext>();
 
 builder.Services.AddAuthorization();
+builder.Services.AddDataProtection();
+builder.Services.AddSingleton<DeliveryConfirmationCodes>();
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
+await NhamFastRoles.InitializeAsync(app.Services, builder.Configuration, app.Logger);
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 if (!app.Environment.IsDevelopment()) app.UseHttpsRedirection();
@@ -59,6 +63,8 @@ app.MapAccountEndpoints();
 app.MapAddressEndpoints();
 app.MapOrderEndpoints();
 app.MapRestaurantStaffEndpoints();
+app.MapAdminEndpoints();
+app.MapCourierEndpoints();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 app.Run();

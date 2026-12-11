@@ -12,6 +12,10 @@ final class NhamFastStore: ObservableObject {
     @Published private(set) var orders: [OrderSummary] = []
     @Published private(set) var staffRestaurants: [RestaurantStaffRestaurant] = []
     @Published private(set) var restaurantOrders: [RestaurantOrder] = []
+    @Published private(set) var courierProfile: CourierProfile?
+    @Published private(set) var courierAssignments: [CourierAssignment] = []
+    @Published private(set) var adminCouriers: [AdminCourierProfile] = []
+    @Published private(set) var adminDispatchBoard: AdminDispatchBoard?
     @Published private(set) var isSignedIn: Bool
     @Published var isBusy = false
     @Published var errorMessage: String?
@@ -145,6 +149,16 @@ final class NhamFastStore: ObservableObject {
         orders = try await api.orders()
         staffRestaurants = try await api.staffRestaurants()
         restaurantOrders = try await api.staffOrders()
+        courierProfile = profile?.courierStatus == nil ? nil : try await api.courierProfile()
+    }
+
+    func refreshAccountData() async {
+        do {
+            try await api.refreshSession()
+            try await loadAccountData()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     func updateProfile(
@@ -198,6 +212,104 @@ final class NhamFastStore: ObservableObject {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    func applyForCourier(vehicleType: String, vehiclePlate: String?) async throws {
+        try await api.applyForCourier(vehicleType: vehicleType, vehiclePlate: vehiclePlate)
+        courierProfile = try await api.courierProfile()
+        profile?.courierStatus = courierProfile?.status
+        profile?.courierIsAvailable = courierProfile?.isAvailable
+    }
+
+    func refreshCourierAssignments() async {
+        do {
+            courierAssignments = try await api.courierAssignments()
+            courierProfile = try await api.courierProfile()
+            errorMessage = nil
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func setCourierAvailability(_ available: Bool) async {
+        do {
+            courierProfile = try await api.setCourierAvailability(available)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func respondToAssignment(_ assignment: CourierAssignment, accept: Bool) async {
+        do {
+            try await api.respondToCourierAssignment(id: assignment.id, accept: accept)
+            await refreshCourierAssignments()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func pickUpDelivery(_ assignment: CourierAssignment) async {
+        do {
+            try await api.pickUpDelivery(assignmentId: assignment.id)
+            await refreshCourierAssignments()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func updateCourierLocation(_ location: CourierLocationRequest,
+        deliveryJobId: UUID) async {
+        do {
+            try await api.updateCourierLocation(deliveryJobId: deliveryJobId,
+                latitude: location.latitude, longitude: location.longitude,
+                accuracyMeters: location.accuracyMeters)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func completeDelivery(_ assignment: CourierAssignment, code: String) async {
+        do {
+            try await api.completeDelivery(assignmentId: assignment.id, code: code)
+            await refreshCourierAssignments()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func refreshAdminData() async {
+        do {
+            adminDispatchBoard = try await api.adminDispatchBoard()
+            adminCouriers = try await api.adminCouriers()
+            if restaurants.isEmpty { await loadRestaurants() }
+            errorMessage = nil
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func assignCourier(_ courierId: UUID, to order: AdminDispatchOrder) async {
+        do {
+            try await api.assignCourier(deliveryJobId: order.deliveryJobId,
+                courierUserId: courierId)
+            await refreshAdminData()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func updateCourierStatus(_ courier: AdminCourierProfile, to status: String) async {
+        do {
+            try await api.updateCourierStatus(userId: courier.userId, status: status)
+            await refreshAdminData()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func assignRestaurantMember(restaurantId: UUID, email: String, role: String) async throws {
+        try await api.assignRestaurantMember(restaurantId: restaurantId,
+            email: email, role: role)
     }
 
     func addAddress(_ request: AddressRequest) async throws {
@@ -262,6 +374,10 @@ final class NhamFastStore: ObservableObject {
         orders = []
         staffRestaurants = []
         restaurantOrders = []
+        courierProfile = nil
+        courierAssignments = []
+        adminCouriers = []
+        adminDispatchBoard = nil
     }
 
     func deleteAccount() async throws {

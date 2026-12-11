@@ -1,4 +1,7 @@
 import SwiftUI
+import MapKit
+import CoreLocation
+import Combine
 
 private enum NhamFastStyle {
     static let orange = Color(red: 0.84, green: 0.31, blue: 0.17)
@@ -397,6 +400,34 @@ struct OrderStatusScreen: View {
                 }
             }
             if let detail {
+                if let code = detail.deliveryConfirmationCode {
+                    Section("Delivery confirmation") {
+                        Text(code)
+                            .font(.system(.title, design: .monospaced).weight(.bold))
+                            .tracking(8)
+                        Text("Share this code with your courier when the order arrives.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                if let courierLocation = detail.currentCourierLocation {
+                    Section("Courier location") {
+                        Map(initialPosition: .region(MKCoordinateRegion(
+                            center: CLLocationCoordinate2D(latitude: courierLocation.latitude,
+                                longitude: courierLocation.longitude),
+                            span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012)
+                        ))) {
+                            Annotation("Your courier", coordinate: CLLocationCoordinate2D(
+                                latitude: courierLocation.latitude,
+                                longitude: courierLocation.longitude)) {
+                                Image(systemName: "bicycle.circle.fill")
+                                    .font(.system(size: 34)).foregroundStyle(NhamFastStyle.orange)
+                            }
+                        }
+                        .frame(height: 240).clipShape(RoundedRectangle(cornerRadius: 14))
+                        Text("Updated \(courierLocation.updatedAtUtc.formatted(date: .omitted, time: .shortened))")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
                 Section("Items") {
                     ForEach(detail.items) { item in
                         LabeledContent("\(item.quantity) × \(item.itemName)", value: Money.string(item.subtotal))
@@ -651,6 +682,25 @@ struct ProfileScreen: View {
                             }
                         }
                     }
+                    if profile.roles.contains("PlatformAdmin") {
+                        Section("Platform operations") {
+                            NavigationLink("Admin dashboard") { AdminOperationsScreen() }
+                        }
+                    }
+                    if let courierStatus = profile.courierStatus {
+                        Section("Courier") {
+                            if courierStatus == "Active" {
+                                NavigationLink("Courier dashboard") { CourierDashboardScreen() }
+                            } else {
+                                Label(courierStatus == "PendingApproval" ? "Application pending" : "Courier access suspended",
+                                    systemImage: courierStatus == "PendingApproval" ? "clock" : "exclamationmark.triangle")
+                            }
+                        }
+                    } else {
+                        Section("Earn with NhamFast") {
+                            NavigationLink("Apply to deliver") { CourierApplicationScreen() }
+                        }
+                    }
                     Section {
                         Button("Sign out", role: .destructive) { store.signOut() }
                         Button("Delete account", role: .destructive) { confirmDelete = true }
@@ -671,7 +721,7 @@ struct ProfileScreen: View {
             } message: {
                 Text("Your profile and saved address details will be removed. Existing order records are retained with your personal details cleared.")
             }
-            .task { if store.isSignedIn && store.profile == nil { try? await store.loadAccountData() } }
+            .task { if store.isSignedIn { await store.refreshAccountData() } }
         }
     }
 }
@@ -965,6 +1015,313 @@ struct AddAddressScreen: View {
         }
         .navigationTitle(address == nil ? "Add address" : "Edit address")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct CourierApplicationScreen: View {
+    @EnvironmentObject private var store: NhamFastStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var vehicleType = "Motorbike"
+    @State private var vehiclePlate = ""
+    @State private var isSubmitting = false
+
+    var body: some View {
+        Form {
+            Section("Courier application") {
+                Picker("Vehicle", selection: $vehicleType) {
+                    Text("Motorbike").tag("Motorbike")
+                    Text("Bicycle").tag("Bicycle")
+                    Text("Car").tag("Car")
+                }
+                TextField("Plate number (optional)", text: $vehiclePlate)
+                    .textInputAutocapitalization(.characters)
+            }
+            Section {
+                Text("NhamFast operations will review your application before you can receive deliveries.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Button {
+                    isSubmitting = true
+                    Task {
+                        defer { isSubmitting = false }
+                        do {
+                            try await store.applyForCourier(vehicleType: vehicleType,
+                                vehiclePlate: vehiclePlate.isEmpty ? nil : vehiclePlate)
+                            dismiss()
+                        } catch { store.errorMessage = error.localizedDescription }
+                    }
+                } label: {
+                    if isSubmitting { ProgressView() }
+                    else { Text("Submit application").frame(maxWidth: .infinity) }
+                }
+                .disabled(isSubmitting)
+            }
+        }
+        .navigationTitle("Deliver with NhamFast")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct AdminOperationsScreen: View {
+    @EnvironmentObject private var store: NhamFastStore
+
+    var body: some View {
+        List {
+            Section("Assign restaurant access") {
+                ForEach(store.restaurants) { restaurant in
+                    AdminRestaurantAssignmentRow(restaurant: restaurant)
+                }
+                if store.restaurants.isEmpty {
+                    Text("No active restaurants are available.").foregroundStyle(.secondary)
+                }
+            }
+            Section("Courier applications") {
+                ForEach(store.adminCouriers) { courier in
+                    AdminCourierRow(courier: courier)
+                }
+                if store.adminCouriers.isEmpty {
+                    Text("No courier applications yet.").foregroundStyle(.secondary)
+                }
+            }
+            Section("Ready for courier") {
+                ForEach(store.adminDispatchBoard?.readyOrders ?? []) { order in
+                    AdminDispatchOrderRow(order: order,
+                        couriers: store.adminDispatchBoard?.couriers ?? [])
+                }
+                if store.adminDispatchBoard?.readyOrders.isEmpty != false {
+                    Text("Orders marked ready by restaurants will appear here.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .navigationTitle("Admin dashboard")
+        .refreshable { await store.refreshAdminData() }
+        .task { await store.refreshAdminData() }
+    }
+}
+
+private struct AdminRestaurantAssignmentRow: View {
+    @EnvironmentObject private var store: NhamFastStore
+    let restaurant: Restaurant
+    @State private var email = ""
+    @State private var role = "Manager"
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(restaurant.name).font(.headline)
+            Text("\(restaurant.district), \(restaurant.city)")
+                .font(.caption).foregroundStyle(.secondary)
+            TextField("Existing account email", text: $email)
+                .textInputAutocapitalization(.never).keyboardType(.emailAddress)
+                .autocorrectionDisabled()
+            HStack {
+                Picker("Access", selection: $role) {
+                    Text("Manager").tag("Manager")
+                    Text("Staff").tag("Staff")
+                }
+                Button("Assign") {
+                    Task {
+                        do {
+                            try await store.assignRestaurantMember(
+                                restaurantId: restaurant.id, email: email, role: role)
+                            email = ""
+                        } catch { store.errorMessage = error.localizedDescription }
+                    }
+                }
+                .buttonStyle(.borderedProminent).tint(NhamFastStyle.orange)
+                .disabled(email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+private struct AdminCourierRow: View {
+    @EnvironmentObject private var store: NhamFastStore
+    let courier: AdminCourierProfile
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(courier.fullName).font(.headline)
+            Text("\(courier.email ?? "") · \(courier.vehicleType)\(courier.vehiclePlate.map { " · \($0)" } ?? "")")
+                .font(.caption).foregroundStyle(.secondary)
+            HStack {
+                Text(courier.status).font(.caption.weight(.semibold))
+                Spacer()
+                if courier.status == "PendingApproval" {
+                    Button("Approve") {
+                        Task { await store.updateCourierStatus(courier, to: "Active") }
+                    }.buttonStyle(.borderedProminent).tint(NhamFastStyle.green)
+                } else {
+                    Button(courier.status == "Active" ? "Suspend" : "Reactivate") {
+                        Task {
+                            await store.updateCourierStatus(courier,
+                                to: courier.status == "Active" ? "Suspended" : "Active")
+                        }
+                    }.buttonStyle(.bordered)
+                }
+            }
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+private struct AdminDispatchOrderRow: View {
+    @EnvironmentObject private var store: NhamFastStore
+    let order: AdminDispatchOrder
+    let couriers: [AdminCourier]
+    @State private var selectedCourier: UUID?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("\(order.orderNumber) · \(order.restaurantName)").font(.headline)
+            Text("\(order.recipientName) · \(order.phoneNumber)")
+                .font(.subheadline)
+            Text("\(order.addressLine), \(order.district)")
+                .font(.caption).foregroundStyle(.secondary)
+            Picker("Available courier", selection: $selectedCourier) {
+                Text("Choose courier").tag(UUID?.none)
+                ForEach(couriers) { courier in
+                    Text("\(courier.fullName) · \(courier.email ?? "")")
+                        .tag(Optional(courier.userId))
+                }
+            }
+            Button("Offer delivery") {
+                guard let selectedCourier else { return }
+                Task { await store.assignCourier(selectedCourier, to: order) }
+            }
+            .buttonStyle(.borderedProminent).tint(NhamFastStyle.orange)
+            .disabled(selectedCourier == nil || couriers.isEmpty)
+        }
+        .padding(.vertical, 4)
+        .onAppear { if selectedCourier == nil { selectedCourier = couriers.first?.userId } }
+    }
+}
+
+struct CourierDashboardScreen: View {
+    @EnvironmentObject private var store: NhamFastStore
+    @StateObject private var locationManager = CourierLocationManager()
+    @State private var confirmationCodes: [UUID: String] = [:]
+
+    var body: some View {
+        List {
+            Section("Courier status") {
+                if let profile = store.courierProfile {
+                    Toggle("Available for deliveries", isOn: Binding(
+                        get: { profile.isAvailable },
+                        set: { value in Task { await store.setCourierAvailability(value) } }
+                    ))
+                    Text("\(profile.vehicleType)\(profile.vehiclePlate.map { " · \($0)" } ?? "")")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Section("Your deliveries") {
+                ForEach(store.courierAssignments) { assignment in
+                    CourierAssignmentRow(assignment: assignment,
+                        code: Binding(get: { confirmationCodes[assignment.id] ?? "" },
+                            set: { confirmationCodes[assignment.id] = String($0.filter(\.isNumber).prefix(4)) }))
+                }
+                if store.courierAssignments.isEmpty {
+                    ContentUnavailableView("No delivery offers", systemImage: "bicycle",
+                        description: Text("Go available to receive an assignment from NhamFast operations."))
+                }
+            }
+        }
+        .navigationTitle("Courier dashboard")
+        .refreshable { await store.refreshCourierAssignments() }
+        .task { await store.refreshCourierAssignments() }
+        .onChange(of: store.courierAssignments.map(\.deliveryStatus).joined(separator: ",")) { _, status in
+            if status.contains("PickedUp") { locationManager.start() }
+            else { locationManager.stop() }
+        }
+        .onChange(of: locationManager.updateTimestamp) { _, _ in
+            guard let location = locationManager.latestLocation,
+                let assignment = store.courierAssignments.first(where: { $0.deliveryStatus == "PickedUp" }) else { return }
+            Task {
+                await store.updateCourierLocation(CourierLocationRequest(
+                    latitude: location.coordinate.latitude,
+                    longitude: location.coordinate.longitude,
+                    accuracyMeters: location.horizontalAccuracy >= 0 ? location.horizontalAccuracy : nil
+                ), deliveryJobId: assignment.deliveryJobId)
+            }
+        }
+        .onDisappear { locationManager.stop() }
+    }
+}
+
+private struct CourierAssignmentRow: View {
+    @EnvironmentObject private var store: NhamFastStore
+    let assignment: CourierAssignment
+    @Binding var code: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("\(assignment.orderNumber) · \(assignment.restaurantName)")
+                .font(.headline)
+            Text("\(assignment.recipientName) · \(assignment.phoneNumber)")
+                .font(.subheadline)
+            Text("\(assignment.addressLine), \(assignment.district), \(assignment.city)")
+                .font(.caption).foregroundStyle(.secondary)
+            if assignment.cashToCollect > 0 {
+                Label("Collect \(Money.string(assignment.cashToCollect))", systemImage: "banknote")
+                    .font(.caption.weight(.semibold))
+            }
+            if assignment.status == "Offered" {
+                HStack {
+                    Button("Decline", role: .destructive) {
+                        Task { await store.respondToAssignment(assignment, accept: false) }
+                    }.buttonStyle(.bordered)
+                    Spacer()
+                    Button("Accept delivery") {
+                        Task { await store.respondToAssignment(assignment, accept: true) }
+                    }.buttonStyle(.borderedProminent).tint(NhamFastStyle.green)
+                }
+            } else if assignment.deliveryStatus == "Accepted" {
+                Button("Mark picked up") {
+                    Task { await store.pickUpDelivery(assignment) }
+                }.buttonStyle(.borderedProminent).tint(NhamFastStyle.orange)
+            } else if assignment.deliveryStatus == "PickedUp" {
+                TextField("Customer's 4-digit code", text: $code)
+                    .keyboardType(.numberPad).textContentType(.oneTimeCode)
+                Button("Confirm delivery") {
+                    Task { await store.completeDelivery(assignment, code: code) }
+                }
+                .buttonStyle(.borderedProminent).tint(NhamFastStyle.green)
+                .disabled(code.count != 4)
+            }
+        }
+        .padding(.vertical, 5)
+    }
+}
+
+@MainActor
+private final class CourierLocationManager: NSObject, ObservableObject,
+    CLLocationManagerDelegate {
+    @Published private(set) var latestLocation: CLLocation?
+    @Published private(set) var updateTimestamp: Date?
+    private let manager = CLLocationManager()
+    private var lastSentAt = Date.distantPast
+
+    override init() {
+        super.init()
+        manager.delegate = self
+        manager.desiredAccuracy = kCLLocationAccuracyBest
+        manager.distanceFilter = 20
+    }
+
+    func start() {
+        manager.requestWhenInUseAuthorization()
+        manager.startUpdatingLocation()
+    }
+
+    func stop() { manager.stopUpdatingLocation() }
+
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard let location = locations.last else { return }
+        latestLocation = location
+        let now = Date()
+        guard now.timeIntervalSince(lastSentAt) >= 15 else { return }
+        lastSentAt = now
+        updateTimestamp = now
     }
 }
 

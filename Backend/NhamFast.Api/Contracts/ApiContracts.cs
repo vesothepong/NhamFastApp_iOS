@@ -15,7 +15,8 @@ public sealed record RestaurantDetailDto(Guid Id, string Name, string Descriptio
     string? LogoUrl, string? CoverImageUrl, bool IsOpen, decimal DeliveryFee,
     IReadOnlyList<MenuCategoryDto> Categories);
 
-public sealed record ProfileDto(Guid Id, string FullName, string? Email, string? PhoneNumber);
+public sealed record ProfileDto(Guid Id, string FullName, string? Email, string? PhoneNumber,
+    IReadOnlyList<string> Roles, string? CourierStatus, bool? CourierIsAvailable);
 
 public sealed record UpdateProfileRequest(string FullName, string? PhoneNumber);
 
@@ -43,7 +44,8 @@ public sealed record OrderDetailDto(Guid Id, string OrderNumber, string Status,
     string RestaurantName, string AddressLabel, string AddressLine, string District,
     string City, DateTimeOffset CreatedAtUtc, decimal Subtotal, decimal DeliveryFee,
     decimal TotalAmount, string PaymentMethod, string PaymentStatus, string? Notes,
-    IReadOnlyList<OrderLineDto> Items);
+    IReadOnlyList<OrderLineDto> Items, string? DeliveryConfirmationCode,
+    CourierLocationDto? CurrentCourierLocation);
 
 public sealed record UpdateOrderStatusRequest(string Status);
 
@@ -58,4 +60,48 @@ public sealed record RestaurantOrderDto(Guid Id, string OrderNumber, string Stat
     decimal Subtotal, decimal DeliveryFee, decimal TotalAmount, string? Notes,
     IReadOnlyList<RestaurantOrderItemDto> Items);
 
-public sealed record AssignRestaurantStaffRequest(string Email);
+public sealed record AssignRestaurantStaffRequest(string Email, string Role = "Manager");
+
+public sealed record ApplyCourierRequest(string VehicleType, string? VehiclePlate);
+
+public sealed record CourierProfileDto(Guid UserId, string Status, string VehicleType,
+    string? VehiclePlate, bool IsAvailable, DateTimeOffset CreatedAtUtc);
+
+public sealed record AdminCourierProfileDto(Guid UserId, string FullName, string? Email,
+    string Status, string VehicleType, string? VehiclePlate, bool IsAvailable,
+    DateTimeOffset CreatedAtUtc);
+
+public sealed record CourierAvailabilityRequest(bool IsAvailable);
+
+public sealed record AssignCourierRequest(Guid CourierUserId);
+
+public sealed record CourierAssignmentDto(Guid Id, Guid DeliveryJobId, Guid OrderId,
+    string OrderNumber, string Status, string DeliveryStatus, string RestaurantName, string RecipientName,
+    string PhoneNumber, string AddressLine, string District, string City,
+    double? Latitude, double? Longitude, decimal CashToCollect, DateTimeOffset CreatedAtUtc);
+
+public sealed record DeliveryCodeRequest(string Code);
+
+public sealed record CourierLocationRequest(double Latitude, double Longitude,
+    double? AccuracyMeters);
+
+public sealed record CourierLocationDto(double Latitude, double Longitude,
+    double? AccuracyMeters, DateTimeOffset UpdatedAtUtc);
+
+public sealed record AdminDispatchOrderDto(Guid DeliveryJobId, Guid OrderId,
+    string OrderNumber, string RestaurantName, string RecipientName, string PhoneNumber,
+    string AddressLine, string District, string City, double? Latitude, double? Longitude,
+    decimal TotalAmount, DateTimeOffset CreatedAtUtc);
+
+public sealed record AdminCourierDto(Guid UserId, string FullName, string? Email,
+    string Status, bool IsAvailable);
+
+public sealed record AdminDispatchBoardDto(IReadOnlyList<AdminDispatchOrderDto> ReadyOrders,
+    IReadOnlyList<AdminCourierDto> Couriers);
+
+public sealed record CourierApplicationDto(string Status, string VehicleType,
+    string? VehiclePlate, DateTimeOffset CreatedAtUtc);
+
+public sealed record UpdateCourierStatusRequest(string Status);
+
+public sealed record AssignRestaurantMemberRequest(string Email, string Role);

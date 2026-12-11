@@ -257,10 +257,15 @@ public class NhamFastDbContext(DbContextOptions<NhamFastDbContext> options)
             entity.HasIndex(job => job.OrderId).IsUnique();
             entity.Property(job => job.Status).HasMaxLength(30).IsRequired();
             entity.Property(job => job.FailureReason).HasMaxLength(500);
+            entity.Property(job => job.ConfirmationCodeProtected).HasMaxLength(1000);
             entity.HasIndex(job => new { job.Status, job.CreatedAtUtc });
-            entity.ToTable(table => table.HasCheckConstraint(
-                "CK_DeliveryJobs_Status",
-                "\"Status\" IN ('AwaitingAssignment', 'Assigned', 'Accepted', 'PickedUp', 'Delivered', 'DeliveryFailed', 'Cancelled')"));
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_DeliveryJobs_Status",
+                    "\"Status\" IN ('AwaitingAssignment', 'Assigned', 'Accepted', 'PickedUp', 'Delivered', 'DeliveryFailed', 'Cancelled')");
+                table.HasCheckConstraint("CK_DeliveryJobs_ConfirmationCodeAttempts",
+                    "\"ConfirmationCodeFailedAttempts\" BETWEEN 0 AND 5");
+            });
             entity.HasOne(job => job.Order).WithOne(order => order.DeliveryJob)
                 .HasForeignKey<DeliveryJob>(job => job.OrderId).OnDelete(DeleteBehavior.Restrict);
         });

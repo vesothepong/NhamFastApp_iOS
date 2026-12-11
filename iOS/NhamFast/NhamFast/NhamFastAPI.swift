@@ -48,6 +48,13 @@ final class NhamFastAPI {
 
     func logout() { vault.clear() }
 
+    func refreshSession() async throws {
+        guard let current = vault.load() else { throw APIError.server("Sign in again to continue.") }
+        let tokens: IdentityTokenResponse = try await send("/api/auth/refresh", method: "POST",
+            body: RefreshRequest(refreshToken: current.refreshToken), requiresAuth: false)
+        try vault.save(tokens)
+    }
+
     func updateProfile(fullName: String, phoneNumber: String?) async throws -> UserProfile {
         try await send("/api/me", method: "PUT", body: UpdateProfileRequest(fullName: fullName, phoneNumber: phoneNumber))
     }
@@ -101,6 +108,68 @@ final class NhamFastAPI {
 
     func staffOrders() async throws -> [RestaurantOrder] {
         try await send("/api/staff/orders")
+    }
+
+    func applyForCourier(vehicleType: String, vehiclePlate: String?) async throws {
+        try await sendVoid("/api/courier/application", method: "POST",
+            body: CourierApplicationRequest(vehicleType: vehicleType, vehiclePlate: vehiclePlate))
+    }
+
+    func courierProfile() async throws -> CourierProfile {
+        try await send("/api/courier/profile")
+    }
+
+    func setCourierAvailability(_ isAvailable: Bool) async throws -> CourierProfile {
+        try await send("/api/courier/availability", method: "PUT",
+            body: CourierAvailabilityRequest(isAvailable: isAvailable))
+    }
+
+    func courierAssignments() async throws -> [CourierAssignment] {
+        try await send("/api/courier/assignments")
+    }
+
+    func respondToCourierAssignment(id: UUID, accept: Bool) async throws {
+        let action = accept ? "accept" : "decline"
+        try await sendVoid("/api/courier/assignments/\(id.uuidString)/\(action)", method: "POST")
+    }
+
+    func pickUpDelivery(assignmentId: UUID) async throws {
+        try await sendVoid("/api/courier/assignments/\(assignmentId.uuidString)/pickup", method: "POST")
+    }
+
+    func updateCourierLocation(deliveryJobId: UUID, latitude: Double,
+        longitude: Double, accuracyMeters: Double?) async throws {
+        try await sendVoid("/api/courier/jobs/\(deliveryJobId.uuidString)/location",
+            method: "PUT", body: CourierLocationRequest(latitude: latitude,
+                longitude: longitude, accuracyMeters: accuracyMeters))
+    }
+
+    func completeDelivery(assignmentId: UUID, code: String) async throws {
+        try await sendVoid("/api/courier/assignments/\(assignmentId.uuidString)/complete",
+            method: "POST", body: DeliveryCodeRequest(code: code))
+    }
+
+    func adminCouriers() async throws -> [AdminCourierProfile] {
+        try await send("/api/admin/couriers")
+    }
+
+    func updateCourierStatus(userId: UUID, status: String) async throws {
+        try await sendVoid("/api/admin/couriers/\(userId.uuidString)/status",
+            method: "PUT", body: UpdateCourierStatusRequest(status: status))
+    }
+
+    func adminDispatchBoard() async throws -> AdminDispatchBoard {
+        try await send("/api/admin/dispatch")
+    }
+
+    func assignCourier(deliveryJobId: UUID, courierUserId: UUID) async throws {
+        try await sendVoid("/api/admin/delivery-jobs/\(deliveryJobId.uuidString)/assign",
+            method: "POST", body: AssignCourierRequest(courierUserId: courierUserId))
+    }
+
+    func assignRestaurantMember(restaurantId: UUID, email: String, role: String) async throws {
+        try await sendVoid("/api/admin/restaurants/\(restaurantId.uuidString)/staff",
+            method: "POST", body: AssignRestaurantMemberRequest(email: email, role: role))
     }
 
     func updateStaffOrderStatus(id: UUID, status: String) async throws -> RestaurantOrder {

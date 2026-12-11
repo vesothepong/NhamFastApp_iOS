@@ -50,6 +50,9 @@ struct UserProfile: Codable, Identifiable {
     var fullName: String
     var email: String?
     var phoneNumber: String?
+    var roles: [String]
+    var courierStatus: String?
+    var courierIsAvailable: Bool?
 }
 
 struct DeliveryAddress: Codable, Identifiable {
@@ -136,6 +139,118 @@ struct OrderDetail: Codable, Identifiable {
     let paymentStatus: String
     let notes: String?
     let items: [OrderLine]
+    let deliveryConfirmationCode: String?
+    let currentCourierLocation: CourierLocation?
+}
+
+struct CourierLocation: Codable {
+    let latitude: Double
+    let longitude: Double
+    let accuracyMeters: Double?
+    let updatedAtUtc: Date
+}
+
+struct CourierLocationRequest: Encodable {
+    let latitude: Double
+    let longitude: Double
+    let accuracyMeters: Double?
+}
+
+struct CourierApplicationRequest: Encodable {
+    let vehicleType: String
+    let vehiclePlate: String?
+}
+
+struct CourierAvailabilityRequest: Encodable {
+    let isAvailable: Bool
+}
+
+struct CourierProfile: Codable {
+    let userId: UUID
+    let status: String
+    let vehicleType: String
+    let vehiclePlate: String?
+    let isAvailable: Bool
+    let createdAtUtc: Date
+}
+
+struct CourierAssignment: Codable, Identifiable {
+    let id: UUID
+    let deliveryJobId: UUID
+    let orderId: UUID
+    let orderNumber: String
+    var status: String
+    let deliveryStatus: String
+    let restaurantName: String
+    let recipientName: String
+    let phoneNumber: String
+    let addressLine: String
+    let district: String
+    let city: String
+    let latitude: Double?
+    let longitude: Double?
+    let cashToCollect: Decimal
+    let createdAtUtc: Date
+}
+
+struct AdminCourierProfile: Codable, Identifiable {
+    let userId: UUID
+    var id: UUID { userId }
+    let fullName: String
+    let email: String?
+    var status: String
+    let vehicleType: String
+    let vehiclePlate: String?
+    let isAvailable: Bool
+    let createdAtUtc: Date
+}
+
+struct AdminCourier: Codable, Identifiable {
+    let userId: UUID
+    var id: UUID { userId }
+    let fullName: String
+    let email: String?
+    let status: String
+    let isAvailable: Bool
+}
+
+struct AdminDispatchOrder: Codable, Identifiable {
+    let deliveryJobId: UUID
+    var id: UUID { deliveryJobId }
+    let orderId: UUID
+    let orderNumber: String
+    let restaurantName: String
+    let recipientName: String
+    let phoneNumber: String
+    let addressLine: String
+    let district: String
+    let city: String
+    let latitude: Double?
+    let longitude: Double?
+    let totalAmount: Decimal
+    let createdAtUtc: Date
+}
+
+struct AdminDispatchBoard: Codable {
+    let readyOrders: [AdminDispatchOrder]
+    let couriers: [AdminCourier]
+}
+
+struct AssignCourierRequest: Encodable {
+    let courierUserId: UUID
+}
+
+struct UpdateCourierStatusRequest: Encodable {
+    let status: String
+}
+
+struct AssignRestaurantMemberRequest: Encodable {
+    let email: String
+    let role: String
+}
+
+struct DeliveryCodeRequest: Encodable {
+    let code: String
 }
 
 struct RestaurantStaffRestaurant: Codable, Identifiable {

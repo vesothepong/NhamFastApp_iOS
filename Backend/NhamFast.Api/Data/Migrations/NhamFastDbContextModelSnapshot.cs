@@ -337,6 +337,16 @@ namespace NhamFast.Api.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("ConfirmationCodeExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("ConfirmationCodeFailedAttempts")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ConfirmationCodeProtected")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -364,6 +374,8 @@ namespace NhamFast.Api.Data.Migrations
 
                     b.ToTable("DeliveryJobs", t =>
                         {
+                            t.HasCheckConstraint("CK_DeliveryJobs_ConfirmationCodeAttempts", "\"ConfirmationCodeFailedAttempts\" BETWEEN 0 AND 5");
+
                             t.HasCheckConstraint("CK_DeliveryJobs_Status", "\"Status\" IN ('AwaitingAssignment', 'Assigned', 'Accepted', 'PickedUp', 'Delivered', 'DeliveryFailed', 'Cancelled')");
                         });
                 });

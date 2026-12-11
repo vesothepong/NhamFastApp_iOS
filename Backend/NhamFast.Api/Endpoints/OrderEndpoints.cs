@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using NhamFast.Api.Contracts;
 using NhamFast.Api.Data;
 using NhamFast.Api.Models;
+using NhamFast.Api.Services;
 using System.Security.Claims;
 using System.Security.Cryptography;
 
@@ -169,15 +170,17 @@ public static class OrderEndpoints
     }
 
     private static async Task<IResult> GetOrder(Guid id, ClaimsPrincipal principal,
-        UserManager<User> users, NhamFastDbContext db, CancellationToken cancellationToken)
+        UserManager<User> users, NhamFastDbContext db,
+        DeliveryConfirmationCodes confirmationCodes, CancellationToken cancellationToken)
     {
         var user = await users.GetUserAsync(principal);
         if (user is null || !user.IsActive) return Results.Unauthorized();
         var order = await db.Orders.AsNoTracking()
             .Include(o => o.Restaurant)
             .Include(o => o.OrderItems).Include(o => o.Payment)
+            .Include(o => o.DeliveryJob).ThenInclude(job => job!.CurrentLocation)
             .SingleOrDefaultAsync(o => o.Id == id && o.UserId == user.Id, cancellationToken);
-        return order is null ? Results.NotFound() : Results.Ok(ToDetail(order));
+        return order is null ? Results.NotFound() : Results.Ok(ToDetail(order, confirmationCodes));
     }
 
     private static async Task<IResult> CancelOrder(Guid id, ClaimsPrincipal principal,
@@ -186,6 +189,7 @@ public static class OrderEndpoints
         var user = await users.GetUserAsync(principal);
         if (user is null || !user.IsActive) return Results.Unauthorized();
         var order = await db.Orders.Include(o => o.Payment)
+            .Include(o => o.DeliveryJob)
             .SingleOrDefaultAsync(o => o.Id == id && o.UserId == user.Id, cancellationToken);
         if (order is null) return Results.NotFound();
         if (!string.Equals(order.Status, "Pending", StringComparison.OrdinalIgnoreCase))
@@ -202,6 +206,7 @@ public static class OrderEndpoints
             OccurredAtUtc = DateTimeOffset.UtcNow
         });
         if (order.Payment is not null) order.Payment.PaymentStatus = "Cancelled";
+        if (order.DeliveryJob is not null) order.DeliveryJob.Status = "Cancelled";
         await db.SaveChangesAsync(cancellationToken);
         return Results.NoContent();
     }
@@ -233,11 +238,27 @@ public static class OrderEndpoints
         return Results.Ok(new { order.Id, order.OrderNumber, order.Status });
     }
 
-    private static OrderDetailDto ToDetail(Order order) => new(order.Id, order.OrderNumber,
-        order.Status, order.Restaurant.Name, order.DeliveryAddressLabel, order.DeliveryAddressLine,
-        order.DeliveryDistrict, order.DeliveryCity, order.CreatedAtUtc, order.Subtotal,
-        order.DeliveryFee, order.TotalAmount, order.Payment?.PaymentMethod ?? "CashOnDelivery",
-        order.Payment?.PaymentStatus ?? "Pending", order.Notes,
-        order.OrderItems.Select(item => new OrderLineDto(item.Id, item.ItemName,
-            item.UnitPrice, item.Quantity, item.Subtotal)).ToArray());
+    private static OrderDetailDto ToDetail(Order order,
+        DeliveryConfirmationCodes confirmationCodes)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var job = order.DeliveryJob;
+        var code = order.Status == "OutForDelivery" && job?.ConfirmationCodeProtected is not null &&
+            job.ConfirmationCodeExpiresAtUtc > now
+            ? confirmationCodes.Reveal(job.ConfirmationCodeProtected)
+            : null;
+        var location = order.Status == "OutForDelivery" && job?.CurrentLocation is { } current &&
+            current.UpdatedAtUtc >= now.AddMinutes(-3)
+            ? new CourierLocationDto(current.Latitude, current.Longitude,
+                current.AccuracyMeters, current.UpdatedAtUtc)
+            : null;
+        return new OrderDetailDto(order.Id, order.OrderNumber, order.Status,
+            order.Restaurant.Name, order.DeliveryAddressLabel, order.DeliveryAddressLine,
+            order.DeliveryDistrict, order.DeliveryCity, order.CreatedAtUtc, order.Subtotal,
+            order.DeliveryFee, order.TotalAmount,
+            order.Payment?.PaymentMethod ?? "CashOnDelivery",
+            order.Payment?.PaymentStatus ?? "Pending", order.Notes,
+            order.OrderItems.Select(item => new OrderLineDto(item.Id, item.ItemName,
+                item.UnitPrice, item.Quantity, item.Subtotal)).ToArray(), code, location);
+    }
 }

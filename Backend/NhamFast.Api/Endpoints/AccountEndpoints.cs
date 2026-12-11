@@ -13,16 +13,18 @@ public static class AccountEndpoints
     {
         var group = app.MapGroup("/api/me").RequireAuthorization().WithTags("Account");
 
-        group.MapGet("", async (ClaimsPrincipal principal, UserManager<User> users) =>
+        group.MapGet("", async (ClaimsPrincipal principal, UserManager<User> users,
+            NhamFastDbContext db, CancellationToken cancellationToken) =>
         {
             var user = await users.GetUserAsync(principal);
             return user is null || !user.IsActive
                 ? Results.Unauthorized()
-                : Results.Ok(new ProfileDto(user.Id, user.FullName, user.Email, user.PhoneNumber));
+                : Results.Ok(await ToDto(user, users, db, cancellationToken));
         }).WithName("GetProfile");
 
         group.MapPut("", async (UpdateProfileRequest request, ClaimsPrincipal principal,
-            UserManager<User> users) =>
+            UserManager<User> users, NhamFastDbContext db,
+            CancellationToken cancellationToken) =>
         {
             var user = await users.GetUserAsync(principal);
             if (user is null || !user.IsActive) return Results.Unauthorized();
@@ -39,7 +41,7 @@ public static class AccountEndpoints
             if (!result.Succeeded)
                 return Results.ValidationProblem(result.Errors.ToDictionary(
                     error => error.Code, error => new[] { error.Description }));
-            return Results.Ok(new ProfileDto(user.Id, user.FullName, user.Email, user.PhoneNumber));
+            return Results.Ok(await ToDto(user, users, db, cancellationToken));
         }).WithName("UpdateProfile");
 
         group.MapDelete("", async (ClaimsPrincipal principal, UserManager<User> users,
@@ -83,5 +85,16 @@ public static class AccountEndpoints
         }).WithName("DeleteAccount");
 
         return app;
+    }
+
+    private static async Task<ProfileDto> ToDto(User user, UserManager<User> users,
+        NhamFastDbContext db, CancellationToken cancellationToken)
+    {
+        var roles = await users.GetRolesAsync(user);
+        var courier = await db.CourierProfiles.AsNoTracking()
+            .SingleOrDefaultAsync(profile => profile.UserId == user.Id, cancellationToken);
+        return new ProfileDto(user.Id, user.FullName, user.Email, user.PhoneNumber,
+            roles.Order(StringComparer.Ordinal).ToArray(), courier?.Status,
+            courier?.IsAvailable);
     }
 }
