@@ -17,12 +17,18 @@ final class NhamFastStore: ObservableObject {
     @Published var errorMessage: String?
 
     private let api = NhamFastAPI()
-    private let vault = TokenVault()
 
-    init() { isSignedIn = TokenVault().load() != nil }
+    init() {
+        isSignedIn = TokenVault().load() != nil
+    }
 
-    var itemCount: Int { cart.reduce(0) { $0 + $1.quantity } }
-    var subtotal: Decimal { cart.reduce(0) { $0 + $1.subtotal } }
+    var itemCount: Int {
+        cart.reduce(0) { $0 + $1.quantity }
+    }
+
+    var subtotal: Decimal {
+        cart.reduce(0) { $0 + $1.subtotal }
+    }
 
     var cartDeliveryFee: Decimal {
         guard let restaurantId = cart.first?.item.restaurantId else {
@@ -35,7 +41,7 @@ final class NhamFastStore: ObservableObject {
     var cartTotal: Decimal {
         subtotal + cartDeliveryFee
     }
-    
+
     func loadRestaurants(search: String = "") async {
         isBusy = true
         defer { isBusy = false }
@@ -87,27 +93,49 @@ final class NhamFastStore: ObservableObject {
     }
 
     func setQuantity(for itemId: UUID, quantity: Int) {
-        guard let index = cart.firstIndex(where: { $0.item.id == itemId }) else { return }
-        if quantity <= 0 { cart.remove(at: index) }
-        else { cart[index].quantity = min(quantity, 20) }
+        guard let index = cart.firstIndex(where: { $0.item.id == itemId }) else {
+            return
+        }
+
+        if quantity <= 0 {
+            cart.remove(at: index)
+        } else {
+            cart[index].quantity = min(quantity, 20)
+        }
     }
 
     func signIn(email: String, password: String) async throws {
         isBusy = true
         defer { isBusy = false }
-        try await api.login(email: email.trimmingCharacters(in: .whitespacesAndNewlines), password: password)
+
+        try await api.login(
+            email: email.trimmingCharacters(in: .whitespacesAndNewlines),
+            password: password
+        )
+
         isSignedIn = true
         try await loadAccountData()
     }
 
-    func register(fullName: String, email: String, phone: String?, password: String) async throws {
+    func register(
+        fullName: String,
+        email: String,
+        phone: String?,
+        password: String
+    ) async throws {
         isBusy = true
         defer { isBusy = false }
+
         let normalizedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
+
         try await api.register(email: normalizedEmail, password: password)
         try await api.login(email: normalizedEmail, password: password)
+
         isSignedIn = true
-        profile = try await api.updateProfile(fullName: fullName, phoneNumber: phone)
+        profile = try await api.updateProfile(
+            fullName: fullName,
+            phoneNumber: phone
+        )
         addresses = try await api.addresses()
     }
 
@@ -118,7 +146,11 @@ final class NhamFastStore: ObservableObject {
         staffRestaurants = try await api.staffRestaurants()
         restaurantOrders = try await api.staffOrders()
     }
-    func updateProfile(fullName: String, phoneNumber: String?) async throws {
+
+    func updateProfile(
+        fullName: String,
+        phoneNumber: String?
+    ) async throws {
         let cleanedName = fullName.trimmingCharacters(in: .whitespacesAndNewlines)
 
         guard !cleanedName.isEmpty else {
@@ -138,18 +170,34 @@ final class NhamFastStore: ObservableObject {
     }
 
     func refreshRestaurantOrders() async {
-        do { restaurantOrders = try await api.staffOrders(); errorMessage = nil }
-        catch { errorMessage = error.localizedDescription }
+        do {
+            restaurantOrders = try await api.staffOrders()
+            errorMessage = nil
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
-    func updateRestaurantOrderStatus(_ order: RestaurantOrder, to status: String) async {
+    func updateRestaurantOrderStatus(
+        _ order: RestaurantOrder,
+        to status: String
+    ) async {
         do {
-            let updated = try await api.updateStaffOrderStatus(id: order.id, status: status)
-            if let index = restaurantOrders.firstIndex(where: { $0.id == updated.id }) {
+            let updated = try await api.updateStaffOrderStatus(
+                id: order.id,
+                status: status
+            )
+
+            if let index = restaurantOrders.firstIndex(
+                where: { $0.id == updated.id }
+            ) {
                 restaurantOrders[index] = updated
             }
+
             errorMessage = nil
-        } catch { errorMessage = error.localizedDescription }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     func addAddress(_ request: AddressRequest) async throws {
@@ -157,7 +205,10 @@ final class NhamFastStore: ObservableObject {
         addresses = try await api.addresses()
     }
 
-    func updateAddress(id: UUID, request: AddressRequest) async throws {
+    func updateAddress(
+        id: UUID,
+        request: AddressRequest
+    ) async throws {
         _ = try await api.updateAddress(id: id, request: request)
         addresses = try await api.addresses()
     }
@@ -166,27 +217,45 @@ final class NhamFastStore: ObservableObject {
         try await api.deleteAddress(id: id)
         addresses.removeAll { $0.id == id }
     }
-    
+
     func refreshOrders() async {
-        do { orders = try await api.orders(); errorMessage = nil }
-        catch { errorMessage = error.localizedDescription }
+        do {
+            orders = try await api.orders()
+            errorMessage = nil
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
-    
+
     func cancelOrder(id: UUID) async throws {
         try await api.cancelOrder(id: id)
         orders = try await api.orders()
     }
 
-    func placeOrder(addressId: UUID, notes: String?) async throws -> OrderSummary {
-        guard !cart.isEmpty else { throw APIError.server("Add a dish before checking out.") }
-        let created = try await api.createOrder(addressId: addressId, items: cart, notes: notes)
+    func placeOrder(
+        addressId: UUID,
+        notes: String?
+    ) async throws -> OrderSummary {
+        guard !cart.isEmpty else {
+            throw APIError.server("Add a dish before checking out.")
+        }
+
+        isBusy = true
+        defer { isBusy = false }
+
+        let created = try await api.createOrder(
+            addressId: addressId,
+            items: cart,
+            notes: notes
+        )
+
         cart.removeAll()
         orders.insert(created, at: 0)
         return created
     }
 
     func signOut() {
-        api.logout()
+        NhamFastAPI().logout()
         isSignedIn = false
         profile = nil
         addresses = []
