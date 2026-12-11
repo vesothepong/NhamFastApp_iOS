@@ -227,7 +227,7 @@ struct DishScreen: View {
             }
             Section {
                 Button("Add to basket · \(Money.string(item.price * Decimal(quantity)))") {
-                    for _ in 0..<quantity { store.addToCart(item) }
+                    for _ in 0..<quantity { store.addToCart(item, quantity: quantity) }
                     if store.errorMessage == nil { dismiss() }
                 }
                 .font(.headline).foregroundStyle(.white).frame(maxWidth: .infinity)
@@ -366,19 +366,30 @@ struct OrderStatusScreen: View {
     @State private var detail: OrderDetail?
 
     private let steps = ["Pending", "Accepted", "Preparing", "OutForDelivery", "Delivered"]
+    private var currentStatus: String {
+        detail?.status ?? order.status
+    }
     var body: some View {
         List {
             Section {
                 VStack(spacing: 7) {
                     Image(systemName: "checkmark.circle.fill").font(.system(size: 42)).foregroundStyle(NhamFastStyle.green)
-                    Text(order.status == "Pending" ? "Order received" : order.status.displayStatus).font(.title3.bold())
+                    Text(currentStatus == "Pending" ? "Order received" : currentStatus.displayStatus)
+                        .font(.title3.bold())
                     Text("\(order.orderNumber) · Cash on delivery").font(.caption).foregroundStyle(.secondary)
                 }.frame(maxWidth: .infinity).padding(.vertical, 12)
             }
             Section("Order progress") {
-                ForEach(steps, id: \.self) { step in
-                    Label(step.displayStatus, systemImage: statusSymbol(step))
-                        .foregroundStyle(isReached(step) ? NhamFastStyle.green : .secondary)
+                if currentStatus == "Cancelled" {
+                    Label("Cancelled", systemImage: "xmark.circle.fill")
+                        .foregroundStyle(.red)
+                } else {
+                    ForEach(steps, id: \.self) { step in
+                        Label(step.displayStatus, systemImage: statusSymbol(step))
+                            .foregroundStyle(
+                                isReached(step) ? NhamFastStyle.green : .secondary
+                            )
+                    }
                 }
             }
             if let detail {
@@ -397,7 +408,7 @@ struct OrderStatusScreen: View {
     }
 
     private func isReached(_ step: String) -> Bool {
-        let current = steps.firstIndex(of: order.status) ?? 0
+        let current = steps.firstIndex(of: currentStatus) ?? 0
         let index = steps.firstIndex(of: step) ?? 0
         return index <= current
     }

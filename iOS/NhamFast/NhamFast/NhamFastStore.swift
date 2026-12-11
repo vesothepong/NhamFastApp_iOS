@@ -59,16 +59,30 @@ final class NhamFastStore: ObservableObject {
         return detail
     }
 
-    func addToCart(_ item: MenuItem) {
+    func addToCart(_ item: MenuItem, quantity: Int = 1) {
+        guard (1...20).contains(quantity) else {
+            errorMessage = "You can order between 1 and 20 of a dish."
+            return
+        }
+
         if cart.contains(where: { $0.item.restaurantId != item.restaurantId }) {
             errorMessage = "A basket can include dishes from one restaurant. Clear it before choosing another."
             return
         }
+
         if let index = cart.firstIndex(where: { $0.item.id == item.id }) {
-            cart[index].quantity += 1
+            let combinedQuantity = cart[index].quantity + quantity
+
+            guard combinedQuantity <= 20 else {
+                errorMessage = "You can order up to 20 of each dish."
+                return
+            }
+
+            cart[index].quantity = combinedQuantity
         } else {
-            cart.append(CartLine(item: item, quantity: 1))
+            cart.append(CartLine(item: item, quantity: quantity))
         }
+
         errorMessage = nil
     }
 
