@@ -86,8 +86,9 @@ public static class RestaurantStaffEndpoints
         {
             "Pending" => new[] { "Accepted", "Cancelled" },
             "Accepted" => new[] { "Preparing", "Cancelled" },
-            "Preparing" => new[] { "OutForDelivery" },
-            "OutForDelivery" => new[] { "Delivered" },
+            // Restaurant staff prepare the order and hand it to dispatch. Courier
+            // pickup and delivery completion belong to the courier workflow.
+            "Preparing" => new[] { "ReadyForPickup" },
             _ => Array.Empty<string>()
         };
         var nextStatus = nextStatuses.FirstOrDefault(status =>

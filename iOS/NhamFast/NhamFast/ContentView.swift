@@ -365,7 +365,10 @@ struct OrderStatusScreen: View {
     @EnvironmentObject private var store: NhamFastStore
     @State private var detail: OrderDetail?
 
-    private let steps = ["Pending", "Accepted", "Preparing", "OutForDelivery", "Delivered"]
+    private let steps = [
+        "Pending", "Accepted", "Preparing", "ReadyForPickup",
+        "CourierAssigned", "PickedUp", "OutForDelivery", "Delivered"
+    ]
     private var currentStatus: String {
         detail?.status ?? order.status
     }
@@ -376,12 +379,13 @@ struct OrderStatusScreen: View {
                     Image(systemName: "checkmark.circle.fill").font(.system(size: 42)).foregroundStyle(NhamFastStyle.green)
                     Text(currentStatus == "Pending" ? "Order received" : currentStatus.displayStatus)
                         .font(.title3.bold())
-                    Text("\(order.orderNumber) · Cash on delivery").font(.caption).foregroundStyle(.secondary)
+                    Text("\(order.orderNumber) · \(detail?.paymentMethod == "KHQR" ? "KHQR" : "Cash on delivery")")
+                        .font(.caption).foregroundStyle(.secondary)
                 }.frame(maxWidth: .infinity).padding(.vertical, 12)
             }
             Section("Order progress") {
-                if currentStatus == "Cancelled" {
-                    Label("Cancelled", systemImage: "xmark.circle.fill")
+                if ["Cancelled", "DeliveryFailed"].contains(currentStatus) {
+                    Label(currentStatus.displayStatus, systemImage: "xmark.circle.fill")
                         .foregroundStyle(.red)
                 } else {
                     ForEach(steps, id: \.self) { step in
@@ -404,7 +408,15 @@ struct OrderStatusScreen: View {
             }
         }
         .navigationTitle("Order status").navigationBarTitleDisplayMode(.inline)
-        .task { detail = try? await NhamFastAPI().order(id: order.id) }
+        .task {
+            let api = NhamFastAPI()
+            while !Task.isCancelled {
+                detail = try? await api.order(id: order.id)
+                guard !["Delivered", "Cancelled", "DeliveryFailed"].contains(currentStatus) else { break }
+                do { try await Task.sleep(nanoseconds: 8_000_000_000) }
+                catch { break }
+            }
+        }
     }
 
     private func isReached(_ step: String) -> Bool {
@@ -549,8 +561,7 @@ private struct RestaurantOrderCard: View {
         switch order.status {
         case "Pending": ("Accept order", "Accepted")
         case "Accepted": ("Start preparing", "Preparing")
-        case "Preparing": ("Send with courier", "OutForDelivery")
-        case "OutForDelivery": ("Mark delivered", "Delivered")
+        case "Preparing": ("Mark ready for courier", "ReadyForPickup")
         default: nil
         }
     }
@@ -961,7 +972,11 @@ private extension String {
     var displayStatus: String {
         switch self {
         case "Pending": "Order placed"
+        case "ReadyForPickup": "Ready for courier"
+        case "CourierAssigned": "Courier assigned"
+        case "PickedUp": "Picked up"
         case "OutForDelivery": "On the way"
+        case "DeliveryFailed": "Delivery issue"
         default: self
         }
     }
