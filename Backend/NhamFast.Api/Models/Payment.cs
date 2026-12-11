@@ -13,10 +13,19 @@ public class Payment
 
     public decimal Amount { get; set; }
 
+    public string CurrencyCode { get; set; } = "USD";
+
     public DateTimeOffset? PaidAtUtc { get; set; }
 
     public DateTimeOffset CreatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
 
+    public Guid? CashCollectedByUserId { get; set; }
+
+    public DateTimeOffset? CashCollectedAtUtc { get; set; }
+
     // Navigation property
     public Order Order { get; set; } = null!;
+
+    public ICollection<PaymentTransaction> Transactions { get; set; }
+        = new List<PaymentTransaction>();
 }

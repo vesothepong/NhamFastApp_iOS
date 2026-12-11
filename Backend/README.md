@@ -14,10 +14,11 @@ The iOS app uses ASP.NET Core Identity API bearer tokens and stores them in the 
 - A development-only order status endpoint for trying the status flow before a restaurant management tool exists.
 - Restaurant staff order inbox with authorized accept, prepare, handoff, delivery, and early cancellation transitions.
 - A development-only route for assigning an existing local account to a sample restaurant so the staff flow can be exercised.
+- Database foundations for restaurant manager/staff memberships, Phnom Penh delivery zones, NhamFast courier profiles and assignments, delivery status/location, order status history, and COD/KHQR payment events.
 - SwiftUI screens for discovery, search, menus, dish details, basket, checkout, sign-in, addresses, orders, and profile.
 - Keychain storage for customer bearer tokens.
 
-The MVP has no courier app, live GPS, or online payment gateway. Restaurant staff onboarding is development-only; production owner/staff onboarding still needs an administrator flow. The local development data is illustrative.
+The courier and payment tables are foundations only: courier assignment APIs and app screens, live location updates, KHQR provider integration, and payment reconciliation are not implemented yet. Restaurant staff onboarding is still development-only; production restaurant onboarding and the admin-to-manager assignment flow remain future work. The local development data is illustrative.
 
 ## Backend setup
 
@@ -36,7 +37,7 @@ The MVP has no courier app, live GPS, or online payment gateway. Restaurant staf
    dotnet build Backend/NhamFast.slnx
    ```
 
-5. The project includes the `InitialCreate`, `AddIdentityApi`, and `AddRestaurantStaff` migrations. Apply all pending migrations to your database:
+5. The project includes the `InitialCreate`, `AddIdentityApi`, `AddRestaurantStaff`, and `AddDeliveryOperations` migrations. Apply all pending migrations to your database:
 
    ```bash
    ASPNETCORE_ENVIRONMENT=Development dotnet ef database update --project Backend/NhamFast.Api --startup-project Backend/NhamFast.Api
@@ -92,4 +93,4 @@ The assignment route is not available outside Development. Staff order routes re
 
 ## Important schema note
 
-`User` now extends `IdentityUser<Guid>` and maps to the existing `Users` table. `AddIdentityApi` adds Identity’s required fields and supporting tables, and `AddRestaurantStaff` adds restaurant memberships. Both migrations retain existing users, addresses, and orders. Do not reset the database volume to apply these migrations; use `dotnet ef database update`.
+`User` now extends `IdentityUser<Guid>` and maps to the existing `Users` table. `AddIdentityApi` adds Identity’s required fields and supporting tables, `AddRestaurantStaff` adds restaurant memberships, and `AddDeliveryOperations` adds delivery, payment-event, and order-history storage. The latest migration copies the saved delivery address onto each existing order and records each order’s current state as a migration-time snapshot. It retains existing users, addresses, and orders. Do not reset the database volume to apply these migrations; use `dotnet ef database update`.

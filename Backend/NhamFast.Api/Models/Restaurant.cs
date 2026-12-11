@@ -29,6 +29,8 @@ public class Restaurant
 
     public bool IsActive { get; set; } = true;
 
+    public string ApprovalStatus { get; set; } = "Active";
+
     public DateTimeOffset CreatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
 
     // Navigation properties
@@ -43,4 +45,7 @@ public class Restaurant
 
     public ICollection<RestaurantStaffMember> StaffMembers { get; set; }
         = new List<RestaurantStaffMember>();
+
+    public ICollection<RestaurantOperatingHour> OperatingHours { get; set; }
+        = new List<RestaurantOperatingHour>();
 }

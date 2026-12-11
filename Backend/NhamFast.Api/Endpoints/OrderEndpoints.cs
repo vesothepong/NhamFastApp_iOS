@@ -89,6 +89,15 @@ public static class OrderEndpoints
             UserId = user.Id,
             RestaurantId = restaurant.Id,
             AddressId = address.Id,
+            DeliveryAddressLabel = address.Label,
+            DeliveryRecipientName = address.RecipientName,
+            DeliveryPhoneNumber = address.PhoneNumber,
+            DeliveryAddressLine = address.AddressLine,
+            DeliveryDistrict = address.District,
+            DeliveryCity = address.City,
+            DeliveryLatitude = address.Latitude,
+            DeliveryLongitude = address.Longitude,
+            CurrencyCode = "USD",
             OrderNumber = $"NF-{DateTimeOffset.UtcNow:yyMMddHHmm}-{RandomNumberGenerator.GetInt32(0, 10000):D4}",
             Status = "Pending",
             Subtotal = subtotal,
@@ -120,6 +129,18 @@ public static class OrderEndpoints
             Amount = total,
             CreatedAtUtc = DateTimeOffset.UtcNow
         };
+        order.DeliveryJob = new DeliveryJob
+        {
+            OrderId = order.Id,
+            Status = "AwaitingAssignment",
+            CreatedAtUtc = order.CreatedAtUtc
+        };
+        order.StatusHistory.Add(new OrderStatusHistory
+        {
+            OrderId = order.Id,
+            ToStatus = order.Status,
+            OccurredAtUtc = order.CreatedAtUtc
+        });
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         db.Orders.Add(order);
@@ -153,7 +174,7 @@ public static class OrderEndpoints
         var user = await users.GetUserAsync(principal);
         if (user is null || !user.IsActive) return Results.Unauthorized();
         var order = await db.Orders.AsNoTracking()
-            .Include(o => o.Restaurant).Include(o => o.Address)
+            .Include(o => o.Restaurant)
             .Include(o => o.OrderItems).Include(o => o.Payment)
             .SingleOrDefaultAsync(o => o.Id == id && o.UserId == user.Id, cancellationToken);
         return order is null ? Results.NotFound() : Results.Ok(ToDetail(order));
@@ -171,6 +192,15 @@ public static class OrderEndpoints
             return Results.Conflict(new { message = "Only a pending order can be cancelled in the MVP." });
 
         order.Status = "Cancelled";
+        order.StatusHistory.Add(new OrderStatusHistory
+        {
+            OrderId = order.Id,
+            ActorUserId = user.Id,
+            FromStatus = "Pending",
+            ToStatus = order.Status,
+            Reason = "Cancelled by customer",
+            OccurredAtUtc = DateTimeOffset.UtcNow
+        });
         if (order.Payment is not null) order.Payment.PaymentStatus = "Cancelled";
         await db.SaveChangesAsync(cancellationToken);
         return Results.NoContent();
@@ -188,15 +218,24 @@ public static class OrderEndpoints
             });
         var order = await db.Orders.SingleOrDefaultAsync(o => o.Id == id, cancellationToken);
         if (order is null) return Results.NotFound();
+        var previousStatus = order.Status;
         order.Status = AllowedStatuses.Single(status =>
             status.Equals(request.Status, StringComparison.OrdinalIgnoreCase));
+        order.StatusHistory.Add(new OrderStatusHistory
+        {
+            OrderId = order.Id,
+            FromStatus = previousStatus,
+            ToStatus = order.Status,
+            Reason = "Development status simulation",
+            OccurredAtUtc = DateTimeOffset.UtcNow
+        });
         await db.SaveChangesAsync(cancellationToken);
         return Results.Ok(new { order.Id, order.OrderNumber, order.Status });
     }
 
     private static OrderDetailDto ToDetail(Order order) => new(order.Id, order.OrderNumber,
-        order.Status, order.Restaurant.Name, order.Address.Label, order.Address.AddressLine,
-        order.Address.District, order.Address.City, order.CreatedAtUtc, order.Subtotal,
+        order.Status, order.Restaurant.Name, order.DeliveryAddressLabel, order.DeliveryAddressLine,
+        order.DeliveryDistrict, order.DeliveryCity, order.CreatedAtUtc, order.Subtotal,
         order.DeliveryFee, order.TotalAmount, order.Payment?.PaymentMethod ?? "CashOnDelivery",
         order.Payment?.PaymentStatus ?? "Pending", order.Notes,
         order.OrderItems.Select(item => new OrderLineDto(item.Id, item.ItemName,

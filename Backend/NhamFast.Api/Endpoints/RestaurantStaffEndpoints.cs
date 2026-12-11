@@ -55,7 +55,6 @@ public static class RestaurantStaffEndpoints
         var orders = await db.Orders.AsNoTracking()
             .Include(order => order.Restaurant)
             .Include(order => order.User)
-            .Include(order => order.Address)
             .Include(order => order.OrderItems)
             .Where(order => restaurantIds.Contains(order.RestaurantId) &&
                 order.Status != "Delivered" && order.Status != "Cancelled")
@@ -75,7 +74,6 @@ public static class RestaurantStaffEndpoints
         var order = await db.Orders.Include(candidate => candidate.Payment)
             .Include(candidate => candidate.Restaurant)
             .Include(candidate => candidate.User)
-            .Include(candidate => candidate.Address)
             .Include(candidate => candidate.OrderItems)
             .SingleOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
         if (order is null) return Results.NotFound();
@@ -97,7 +95,17 @@ public static class RestaurantStaffEndpoints
         if (nextStatus is null)
             return Results.Conflict(new { message = $"Order status '{order.Status}' cannot change to '{request.Status}'." });
 
+        var previousStatus = order.Status;
         order.Status = nextStatus;
+        order.StatusHistory.Add(new OrderStatusHistory
+        {
+            OrderId = order.Id,
+            ActorUserId = user.Id,
+            FromStatus = previousStatus,
+            ToStatus = nextStatus,
+            Reason = nextStatus == "Cancelled" ? "Cancelled by restaurant" : null,
+            OccurredAtUtc = DateTimeOffset.UtcNow
+        });
         if (nextStatus == "Cancelled" && order.Payment is not null)
             order.Payment.PaymentStatus = "Cancelled";
 
@@ -139,9 +147,9 @@ public static class RestaurantStaffEndpoints
     }
 
     private static RestaurantOrderDto ToDto(Order order) => new(order.Id, order.OrderNumber,
-        order.Status, order.Restaurant.Name, order.User.FullName, order.Address.RecipientName,
-        order.Address.PhoneNumber, order.Address.AddressLine, order.Address.District,
-        order.Address.City, order.CreatedAtUtc, order.Subtotal, order.DeliveryFee,
+        order.Status, order.Restaurant.Name, order.User.FullName, order.DeliveryRecipientName,
+        order.DeliveryPhoneNumber, order.DeliveryAddressLine, order.DeliveryDistrict,
+        order.DeliveryCity, order.CreatedAtUtc, order.Subtotal, order.DeliveryFee,
         order.TotalAmount, order.Notes,
         order.OrderItems.OrderBy(item => item.ItemName).Select(item =>
             new RestaurantOrderItemDto(item.Id, item.ItemName, item.UnitPrice,

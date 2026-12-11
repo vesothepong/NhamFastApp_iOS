@@ -57,10 +57,6 @@ public static class AddressEndpoints
                 cancellationToken);
             if (address is null) return Results.NotFound();
 
-            var isUsedByOrder = await db.Orders.AnyAsync(o => o.AddressId == id, cancellationToken);
-            if (isUsedByOrder)
-                return Results.Conflict(new { message = "This address is linked to an order and cannot be changed." });
-
             if (request.IsDefault)
                 await db.Addresses.Where(a => a.UserId == user.Id && a.IsDefault && a.Id != id)
                     .ExecuteUpdateAsync(setters => setters.SetProperty(a => a.IsDefault, false),
@@ -87,10 +83,6 @@ public static class AddressEndpoints
             var address = await db.Addresses.SingleOrDefaultAsync(a => a.Id == id && a.UserId == user.Id,
                 cancellationToken);
             if (address is null) return Results.NotFound();
-
-            var isUsedByOrder = await db.Orders.AnyAsync(o => o.AddressId == id, cancellationToken);
-            if (isUsedByOrder)
-                return Results.Conflict(new { message = "This address is linked to an order and cannot be deleted." });
 
             db.Addresses.Remove(address);
             await db.SaveChangesAsync(cancellationToken);

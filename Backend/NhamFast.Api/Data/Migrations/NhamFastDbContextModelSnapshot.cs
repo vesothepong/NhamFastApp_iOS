@@ -202,9 +202,273 @@ namespace NhamFast.Api.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId");
+                    b.HasIndex("UserId")
+                        .IsUnique()
+                        .HasFilter("\"IsDefault\" = TRUE");
 
                     b.ToTable("Addresses");
+                });
+
+            modelBuilder.Entity("NhamFast.Api.Models.CourierAssignment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("AssignedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("AssignedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("CompletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CourierUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("DeliveryJobId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset?>("RespondedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssignedByUserId");
+
+                    b.HasIndex("CourierUserId")
+                        .IsUnique()
+                        .HasFilter("\"Status\" IN ('Offered', 'Accepted')");
+
+                    b.HasIndex("DeliveryJobId")
+                        .IsUnique()
+                        .HasFilter("\"Status\" IN ('Offered', 'Accepted')");
+
+                    b.ToTable("CourierAssignments", t =>
+                        {
+                            t.HasCheckConstraint("CK_CourierAssignments_Status", "\"Status\" IN ('Offered', 'Accepted', 'Declined', 'Withdrawn', 'Completed')");
+                        });
+                });
+
+            modelBuilder.Entity("NhamFast.Api.Models.CourierProfile", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("ApprovedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsAvailable")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("VehiclePlate")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("VehicleType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.HasKey("UserId");
+
+                    b.HasIndex("Status", "IsAvailable");
+
+                    b.ToTable("CourierProfiles", t =>
+                        {
+                            t.HasCheckConstraint("CK_CourierProfiles_Status", "\"Status\" IN ('PendingApproval', 'Active', 'Suspended')");
+                        });
+                });
+
+            modelBuilder.Entity("NhamFast.Api.Models.DeliveryEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ActorUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("DeliveryJobId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset>("OccurredAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorUserId");
+
+                    b.HasIndex("DeliveryJobId", "OccurredAtUtc");
+
+                    b.ToTable("DeliveryEvents");
+                });
+
+            modelBuilder.Entity("NhamFast.Api.Models.DeliveryJob", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("DeliveredAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FailureReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId")
+                        .IsUnique();
+
+                    b.HasIndex("Status", "CreatedAtUtc");
+
+                    b.ToTable("DeliveryJobs", t =>
+                        {
+                            t.HasCheckConstraint("CK_DeliveryJobs_Status", "\"Status\" IN ('AwaitingAssignment', 'Assigned', 'Accepted', 'PickedUp', 'Delivered', 'DeliveryFailed', 'Cancelled')");
+                        });
+                });
+
+            modelBuilder.Entity("NhamFast.Api.Models.DeliveryLocation", b =>
+                {
+                    b.Property<Guid>("DeliveryJobId")
+                        .HasColumnType("uuid");
+
+                    b.Property<double?>("AccuracyMeters")
+                        .HasColumnType("double precision");
+
+                    b.Property<Guid>("CourierUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<double>("Latitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("Longitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("DeliveryJobId");
+
+                    b.HasIndex("CourierUserId");
+
+                    b.HasIndex("UpdatedAtUtc");
+
+                    b.ToTable("DeliveryLocations", t =>
+                        {
+                            t.HasCheckConstraint("CK_DeliveryLocations_Accuracy_NonNegative", "\"AccuracyMeters\" IS NULL OR \"AccuracyMeters\" >= 0");
+
+                            t.HasCheckConstraint("CK_DeliveryLocations_Latitude", "\"Latitude\" BETWEEN -90 AND 90");
+
+                            t.HasCheckConstraint("CK_DeliveryLocations_Longitude", "\"Longitude\" BETWEEN -180 AND 180");
+                        });
+                });
+
+            modelBuilder.Entity("NhamFast.Api.Models.DeliveryZone", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("City")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasDefaultValue("Phnom Penh");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("DeliveryFee")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("City", "IsActive");
+
+                    b.ToTable("DeliveryZones", t =>
+                        {
+                            t.HasCheckConstraint("CK_DeliveryZones_DeliveryFee_NonNegative", "\"DeliveryFee\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("NhamFast.Api.Models.DeliveryZoneDistrict", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("City")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("DeliveryZoneId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("District")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeliveryZoneId");
+
+                    b.HasIndex("City", "District")
+                        .IsUnique();
+
+                    b.ToTable("DeliveryZoneDistricts");
                 });
 
             modelBuilder.Entity("NhamFast.Api.Models.MenuCategory", b =>
@@ -232,8 +496,6 @@ namespace NhamFast.Api.Data.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("RestaurantId");
 
                     b.ToTable("MenuCategories");
                 });
@@ -275,11 +537,12 @@ namespace NhamFast.Api.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("MenuCategoryId");
+                    b.HasIndex("RestaurantId", "MenuCategoryId");
 
-                    b.HasIndex("RestaurantId");
-
-                    b.ToTable("MenuItems");
+                    b.ToTable("MenuItems", t =>
+                        {
+                            t.HasCheckConstraint("CK_MenuItems_Price_NonNegative", "\"Price\" >= 0");
+                        });
                 });
 
             modelBuilder.Entity("NhamFast.Api.Models.Order", b =>
@@ -288,15 +551,61 @@ namespace NhamFast.Api.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("AddressId")
+                    b.Property<Guid?>("AddressId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasDefaultValue("USD");
+
+                    b.Property<string>("DeliveryAddressLabel")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("DeliveryAddressLine")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("DeliveryCity")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("DeliveryDistrict")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<decimal>("DeliveryFee")
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
+
+                    b.Property<double?>("DeliveryLatitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("DeliveryLongitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("DeliveryPhoneNumber")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("DeliveryRecipientName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<Guid?>("DeliveryZoneId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("Notes")
                         .HasMaxLength(2000)
@@ -330,14 +639,23 @@ namespace NhamFast.Api.Data.Migrations
 
                     b.HasIndex("AddressId");
 
+                    b.HasIndex("DeliveryZoneId");
+
                     b.HasIndex("OrderNumber")
                         .IsUnique();
 
-                    b.HasIndex("RestaurantId");
+                    b.HasIndex("Status", "CreatedAtUtc");
 
-                    b.HasIndex("UserId");
+                    b.HasIndex("UserId", "CreatedAtUtc");
 
-                    b.ToTable("Orders");
+                    b.HasIndex("RestaurantId", "Status", "CreatedAtUtc");
+
+                    b.ToTable("Orders", t =>
+                        {
+                            t.HasCheckConstraint("CK_Orders_Amounts_NonNegative", "\"Subtotal\" >= 0 AND \"DeliveryFee\" >= 0 AND \"TotalAmount\" >= 0");
+
+                            t.HasCheckConstraint("CK_Orders_Status", "\"Status\" IN ('AwaitingPayment', 'Pending', 'Accepted', 'Preparing', 'ReadyForPickup', 'CourierAssigned', 'PickedUp', 'OutForDelivery', 'Delivered', 'DeliveryFailed', 'Cancelled')");
+                        });
                 });
 
             modelBuilder.Entity("NhamFast.Api.Models.OrderItem", b =>
@@ -372,9 +690,52 @@ namespace NhamFast.Api.Data.Migrations
 
                     b.HasIndex("MenuItemId");
 
-                    b.HasIndex("OrderId");
+                    b.HasIndex("OrderId", "MenuItemId")
+                        .IsUnique();
 
-                    b.ToTable("OrderItems");
+                    b.ToTable("OrderItems", t =>
+                        {
+                            t.HasCheckConstraint("CK_OrderItems_Amounts_NonNegative", "\"UnitPrice\" >= 0 AND \"Subtotal\" >= 0");
+
+                            t.HasCheckConstraint("CK_OrderItems_Quantity_Positive", "\"Quantity\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("NhamFast.Api.Models.OrderStatusHistory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ActorUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("FromStatus")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<DateTimeOffset>("OccurredAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("ToStatus")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorUserId");
+
+                    b.HasIndex("OrderId", "OccurredAtUtc");
+
+                    b.ToTable("OrderStatusHistory");
                 });
 
             modelBuilder.Entity("NhamFast.Api.Models.Payment", b =>
@@ -387,8 +748,21 @@ namespace NhamFast.Api.Data.Migrations
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
 
+                    b.Property<DateTimeOffset?>("CashCollectedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CashCollectedByUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasDefaultValue("USD");
 
                     b.Property<Guid>("OrderId")
                         .HasColumnType("uuid");
@@ -408,10 +782,106 @@ namespace NhamFast.Api.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CashCollectedByUserId");
+
                     b.HasIndex("OrderId")
                         .IsUnique();
 
-                    b.ToTable("Payments");
+                    b.ToTable("Payments", t =>
+                        {
+                            t.HasCheckConstraint("CK_Payments_Amount_NonNegative", "\"Amount\" >= 0");
+
+                            t.HasCheckConstraint("CK_Payments_Method", "\"PaymentMethod\" IN ('CashOnDelivery', 'KHQR')");
+
+                            t.HasCheckConstraint("CK_Payments_Status", "\"PaymentStatus\" IN ('Pending', 'AwaitingConfirmation', 'Paid', 'Failed', 'Cancelled', 'RefundPending', 'PartiallyRefunded', 'Refunded')");
+                        });
+                });
+
+            modelBuilder.Entity("NhamFast.Api.Models.PaymentTransaction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<DateTimeOffset?>("CompletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasDefaultValue("USD");
+
+                    b.Property<string>("FailureCode")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("PaymentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ProviderCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("ProviderEventId")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("ProviderReference")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid?>("RecordedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("TransactionType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique()
+                        .HasFilter("\"IdempotencyKey\" IS NOT NULL");
+
+                    b.HasIndex("ProviderEventId")
+                        .IsUnique()
+                        .HasFilter("\"ProviderEventId\" IS NOT NULL");
+
+                    b.HasIndex("ProviderReference")
+                        .IsUnique()
+                        .HasFilter("\"ProviderReference\" IS NOT NULL");
+
+                    b.HasIndex("RecordedByUserId");
+
+                    b.HasIndex("PaymentId", "CreatedAtUtc");
+
+                    b.ToTable("PaymentTransactions", t =>
+                        {
+                            t.HasCheckConstraint("CK_PaymentTransactions_Amount_Positive", "\"Amount\" > 0");
+
+                            t.HasCheckConstraint("CK_PaymentTransactions_Status", "\"Status\" IN ('Pending', 'Succeeded', 'Failed')");
+
+                            t.HasCheckConstraint("CK_PaymentTransactions_Type", "\"TransactionType\" IN ('Charge', 'CashCollection', 'Refund')");
+                        });
                 });
 
             modelBuilder.Entity("NhamFast.Api.Models.Restaurant", b =>
@@ -424,6 +894,13 @@ namespace NhamFast.Api.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
+
+                    b.Property<string>("ApprovalStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasDefaultValue("Active");
 
                     b.Property<string>("City")
                         .IsRequired()
@@ -475,7 +952,37 @@ namespace NhamFast.Api.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Restaurants");
+                    b.ToTable("Restaurants", t =>
+                        {
+                            t.HasCheckConstraint("CK_Restaurants_ApprovalStatus", "\"ApprovalStatus\" IN ('PendingApproval', 'Active', 'Suspended')");
+                        });
+                });
+
+            modelBuilder.Entity("NhamFast.Api.Models.RestaurantOperatingHour", b =>
+                {
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<short>("DayOfWeek")
+                        .HasColumnType("smallint");
+
+                    b.Property<TimeOnly?>("ClosesAt")
+                        .HasColumnType("time without time zone");
+
+                    b.Property<bool>("IsClosed")
+                        .HasColumnType("boolean");
+
+                    b.Property<TimeOnly?>("OpensAt")
+                        .HasColumnType("time without time zone");
+
+                    b.HasKey("RestaurantId", "DayOfWeek");
+
+                    b.ToTable("RestaurantOperatingHours", t =>
+                        {
+                            t.HasCheckConstraint("CK_RestaurantOperatingHours_DayOfWeek", "\"DayOfWeek\" BETWEEN 0 AND 6");
+
+                            t.HasCheckConstraint("CK_RestaurantOperatingHours_TimeRange", "\"IsClosed\" = TRUE OR (\"OpensAt\" IS NOT NULL AND \"ClosesAt\" IS NOT NULL AND \"OpensAt\" <> \"ClosesAt\")");
+                        });
                 });
 
             modelBuilder.Entity("NhamFast.Api.Models.RestaurantStaffMember", b =>
@@ -489,11 +996,34 @@ namespace NhamFast.Api.Data.Migrations
                     b.Property<DateTimeOffset>("AssignedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("AssignedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("DeactivatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Staff");
+
                     b.HasKey("RestaurantId", "UserId");
 
-                    b.HasIndex("UserId");
+                    b.HasIndex("AssignedByUserId");
 
-                    b.ToTable("RestaurantStaffMembers");
+                    b.HasIndex("UserId", "IsActive");
+
+                    b.ToTable("RestaurantStaffMembers", t =>
+                        {
+                            t.HasCheckConstraint("CK_RestaurantStaffMembers_Role", "\"Role\" IN ('Manager', 'Staff')");
+                        });
                 });
 
             modelBuilder.Entity("NhamFast.Api.Models.User", b =>
@@ -638,6 +1168,96 @@ namespace NhamFast.Api.Data.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("NhamFast.Api.Models.CourierAssignment", b =>
+                {
+                    b.HasOne("NhamFast.Api.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("AssignedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("NhamFast.Api.Models.User", "Courier")
+                        .WithMany()
+                        .HasForeignKey("CourierUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("NhamFast.Api.Models.DeliveryJob", "DeliveryJob")
+                        .WithMany("Assignments")
+                        .HasForeignKey("DeliveryJobId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Courier");
+
+                    b.Navigation("DeliveryJob");
+                });
+
+            modelBuilder.Entity("NhamFast.Api.Models.CourierProfile", b =>
+                {
+                    b.HasOne("NhamFast.Api.Models.User", "User")
+                        .WithOne()
+                        .HasForeignKey("NhamFast.Api.Models.CourierProfile", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("NhamFast.Api.Models.DeliveryEvent", b =>
+                {
+                    b.HasOne("NhamFast.Api.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("NhamFast.Api.Models.DeliveryJob", "DeliveryJob")
+                        .WithMany("Events")
+                        .HasForeignKey("DeliveryJobId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("DeliveryJob");
+                });
+
+            modelBuilder.Entity("NhamFast.Api.Models.DeliveryJob", b =>
+                {
+                    b.HasOne("NhamFast.Api.Models.Order", "Order")
+                        .WithOne("DeliveryJob")
+                        .HasForeignKey("NhamFast.Api.Models.DeliveryJob", "OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Order");
+                });
+
+            modelBuilder.Entity("NhamFast.Api.Models.DeliveryLocation", b =>
+                {
+                    b.HasOne("NhamFast.Api.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("CourierUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("NhamFast.Api.Models.DeliveryJob", "DeliveryJob")
+                        .WithOne("CurrentLocation")
+                        .HasForeignKey("NhamFast.Api.Models.DeliveryLocation", "DeliveryJobId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("DeliveryJob");
+                });
+
+            modelBuilder.Entity("NhamFast.Api.Models.DeliveryZoneDistrict", b =>
+                {
+                    b.HasOne("NhamFast.Api.Models.DeliveryZone", "DeliveryZone")
+                        .WithMany("Districts")
+                        .HasForeignKey("DeliveryZoneId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("DeliveryZone");
+                });
+
             modelBuilder.Entity("NhamFast.Api.Models.MenuCategory", b =>
                 {
                     b.HasOne("NhamFast.Api.Models.Restaurant", "Restaurant")
@@ -651,16 +1271,17 @@ namespace NhamFast.Api.Data.Migrations
 
             modelBuilder.Entity("NhamFast.Api.Models.MenuItem", b =>
                 {
-                    b.HasOne("NhamFast.Api.Models.MenuCategory", "MenuCategory")
-                        .WithMany("MenuItems")
-                        .HasForeignKey("MenuCategoryId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
                     b.HasOne("NhamFast.Api.Models.Restaurant", "Restaurant")
                         .WithMany("MenuItems")
                         .HasForeignKey("RestaurantId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("NhamFast.Api.Models.MenuCategory", "MenuCategory")
+                        .WithMany("MenuItems")
+                        .HasForeignKey("RestaurantId", "MenuCategoryId")
+                        .HasPrincipalKey("RestaurantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("MenuCategory");
@@ -673,8 +1294,12 @@ namespace NhamFast.Api.Data.Migrations
                     b.HasOne("NhamFast.Api.Models.Address", "Address")
                         .WithMany()
                         .HasForeignKey("AddressId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("NhamFast.Api.Models.DeliveryZone", "DeliveryZone")
+                        .WithMany("Orders")
+                        .HasForeignKey("DeliveryZoneId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("NhamFast.Api.Models.Restaurant", "Restaurant")
                         .WithMany("Orders")
@@ -689,6 +1314,8 @@ namespace NhamFast.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Address");
+
+                    b.Navigation("DeliveryZone");
 
                     b.Navigation("Restaurant");
 
@@ -714,8 +1341,29 @@ namespace NhamFast.Api.Data.Migrations
                     b.Navigation("Order");
                 });
 
+            modelBuilder.Entity("NhamFast.Api.Models.OrderStatusHistory", b =>
+                {
+                    b.HasOne("NhamFast.Api.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("NhamFast.Api.Models.Order", "Order")
+                        .WithMany("StatusHistory")
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Order");
+                });
+
             modelBuilder.Entity("NhamFast.Api.Models.Payment", b =>
                 {
+                    b.HasOne("NhamFast.Api.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("CashCollectedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("NhamFast.Api.Models.Order", "Order")
                         .WithOne("Payment")
                         .HasForeignKey("NhamFast.Api.Models.Payment", "OrderId")
@@ -725,8 +1373,40 @@ namespace NhamFast.Api.Data.Migrations
                     b.Navigation("Order");
                 });
 
+            modelBuilder.Entity("NhamFast.Api.Models.PaymentTransaction", b =>
+                {
+                    b.HasOne("NhamFast.Api.Models.Payment", "Payment")
+                        .WithMany("Transactions")
+                        .HasForeignKey("PaymentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("NhamFast.Api.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("RecordedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Payment");
+                });
+
+            modelBuilder.Entity("NhamFast.Api.Models.RestaurantOperatingHour", b =>
+                {
+                    b.HasOne("NhamFast.Api.Models.Restaurant", "Restaurant")
+                        .WithMany("OperatingHours")
+                        .HasForeignKey("RestaurantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Restaurant");
+                });
+
             modelBuilder.Entity("NhamFast.Api.Models.RestaurantStaffMember", b =>
                 {
+                    b.HasOne("NhamFast.Api.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("AssignedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("NhamFast.Api.Models.Restaurant", "Restaurant")
                         .WithMany("StaffMembers")
                         .HasForeignKey("RestaurantId")
@@ -744,6 +1424,22 @@ namespace NhamFast.Api.Data.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("NhamFast.Api.Models.DeliveryJob", b =>
+                {
+                    b.Navigation("Assignments");
+
+                    b.Navigation("CurrentLocation");
+
+                    b.Navigation("Events");
+                });
+
+            modelBuilder.Entity("NhamFast.Api.Models.DeliveryZone", b =>
+                {
+                    b.Navigation("Districts");
+
+                    b.Navigation("Orders");
+                });
+
             modelBuilder.Entity("NhamFast.Api.Models.MenuCategory", b =>
                 {
                     b.Navigation("MenuItems");
@@ -751,9 +1447,18 @@ namespace NhamFast.Api.Data.Migrations
 
             modelBuilder.Entity("NhamFast.Api.Models.Order", b =>
                 {
+                    b.Navigation("DeliveryJob");
+
                     b.Navigation("OrderItems");
 
                     b.Navigation("Payment");
+
+                    b.Navigation("StatusHistory");
+                });
+
+            modelBuilder.Entity("NhamFast.Api.Models.Payment", b =>
+                {
+                    b.Navigation("Transactions");
                 });
 
             modelBuilder.Entity("NhamFast.Api.Models.Restaurant", b =>
@@ -761,6 +1466,8 @@ namespace NhamFast.Api.Data.Migrations
                     b.Navigation("MenuCategories");
 
                     b.Navigation("MenuItems");
+
+                    b.Navigation("OperatingHours");
 
                     b.Navigation("Orders");
 
