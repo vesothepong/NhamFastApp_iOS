@@ -52,7 +52,24 @@ public sealed record UpdateOrderStatusRequest(string Status);
 public sealed record RestaurantOrderItemDto(Guid Id, string ItemName, decimal UnitPrice,
     int Quantity, decimal Subtotal);
 
-public sealed record RestaurantStaffRestaurantDto(Guid Id, string Name, string City, string District);
+public sealed record RestaurantStaffRestaurantDto(Guid Id, string Name, string City,
+    string District, string Role);
+
+public sealed record ManagedMenuItemDto(Guid Id, string Name, string? Description,
+    decimal Price, string? ImageUrl, bool IsAvailable);
+
+public sealed record ManagedMenuCategoryDto(Guid Id, string Name, string? Description,
+    int DisplayOrder, bool IsActive, IReadOnlyList<ManagedMenuItemDto> Items);
+
+public sealed record ManagedRestaurantCatalogDto(Guid Id, string Name, bool IsOpen,
+    IReadOnlyList<ManagedMenuCategoryDto> Categories);
+
+public sealed record SetRestaurantAvailabilityRequest(bool IsOpen);
+
+public sealed record MenuCategoryRequest(string Name, string? Description, int DisplayOrder);
+
+public sealed record MenuItemRequest(string Name, string? Description, decimal Price,
+    string? ImageUrl, bool IsAvailable);
 
 public sealed record RestaurantOrderDto(Guid Id, string OrderNumber, string Status,
     string RestaurantName, string CustomerName, string RecipientName, string PhoneNumber,

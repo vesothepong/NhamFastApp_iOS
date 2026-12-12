@@ -11,16 +11,17 @@ The iOS app uses ASP.NET Core Identity API bearer tokens and stores them in the 
 - Identity registration, login, token refresh, and protected customer endpoints.
 - Address create, update, list, and delete.
 - Server-priced order creation, COD payment records, order history, details, and cancellation while pending.
-- A development-only order status endpoint for trying the status flow before a restaurant management tool exists.
-- Restaurant staff order inbox with authorized accept, prepare, handoff, delivery, and early cancellation transitions.
+- A development-only order status endpoint for local diagnostics.
+- Restaurant staff order inbox with authorized accept, prepare, ready-for-courier, and early cancellation transitions.
 - A development-only route for assigning an existing local account to a sample restaurant so the staff flow can be exercised.
 - A configured bootstrap Platform Admin, admin assignment of restaurant managers/staff, courier application review, and a dispatch board.
 - Courier assignment acceptance/decline, pickup, foreground location sharing, and delivery confirmation with a protected, expiring 4-digit code.
+- Restaurant managers can open/close their own restaurant, manage menu categories, edit prices and dish details, and hide or restore menu items.
 - Database foundations for restaurant manager/staff memberships, Phnom Penh delivery zones, NhamFast courier profiles and assignments, delivery status/location, order status history, and COD/KHQR payment events.
-- SwiftUI screens for discovery, search, menus, dish details, basket, checkout, sign-in, addresses, orders, and profile.
+- SwiftUI screens for customer ordering and tracking, restaurant order and menu management, admin dispatch, courier delivery, sign-in, and profile.
 - Keychain storage for customer bearer tokens.
 
-KHQR provider integration and payment reconciliation are not implemented. Restaurant catalog creation and full restaurant onboarding remain future work. The local development data is illustrative.
+KHQR provider integration, payment reconciliation, and full restaurant onboarding remain future work. The local development data is illustrative.
 
 ## Backend setup
 
@@ -40,7 +41,7 @@ KHQR provider integration and payment reconciliation are not implemented. Restau
    dotnet build Backend/NhamFast.slnx
    ```
 
-5. The project includes the `InitialCreate`, `AddIdentityApi`, `AddRestaurantStaff`, and `AddDeliveryOperations` migrations. Apply all pending migrations to your database:
+5. The project includes the `InitialCreate`, `AddIdentityApi`, `AddRestaurantStaff`, `AddDeliveryOperations`, and `AddDeliveryConfirmationCodes` migrations. Apply all pending migrations to your database:
 
    ```bash
    ASPNETCORE_ENVIRONMENT=Development dotnet ef database update --project Backend/NhamFast.Api --startup-project Backend/NhamFast.Api
@@ -81,13 +82,21 @@ The sample API client targets the iOS Simulator at `http://localhost:5153`. A ph
 | `GET /api/staff/orders` | List orders for assigned restaurants |
 | `PUT /api/staff/orders/{id}/status` | Move an assigned order through its allowed status steps |
 | `POST /api/dev/restaurants/{id}/staff` | Development-only assignment of an existing account to a restaurant |
+| `GET /api/manager/restaurants` | List restaurants where the signed-in member is a manager |
+| `GET /api/manager/restaurants/{id}/catalog` | Read all menu categories and dishes, including hidden ones |
+| `PUT /api/manager/restaurants/{id}/availability` | Open or close a manager's restaurant |
+| `POST /api/manager/restaurants/{id}/categories` | Create a menu category |
+| `PUT, DELETE /api/manager/restaurants/{id}/categories/{categoryId}` | Edit or archive a category |
+| `POST /api/manager/restaurants/{id}/categories/{categoryId}/items` | Add a dish to a category |
+| `PUT, DELETE /api/manager/restaurants/{id}/items/{itemId}` | Edit or hide a menu dish |
 | `POST /api/admin/restaurants/{id}/staff` | Assign an existing account as a restaurant manager or staff member |
 | `GET /api/admin/couriers` | Review courier applications and account status |
 | `PUT /api/admin/couriers/{userId}/status` | Approve, suspend, or reactivate a courier |
 | `GET /api/admin/dispatch` | View ready orders and available couriers |
 | `POST /api/admin/delivery-jobs/{id}/assign` | Offer a ready order to an available courier |
 | `POST /api/courier/application` | Apply to become a NhamFast courier |
-| `GET, PUT /api/courier/profile`, `/api/courier/availability` | Read courier status or change availability |
+| `GET /api/courier/profile` | Read courier status |
+| `PUT /api/courier/availability` | Change courier availability |
 | `GET /api/courier/assignments` | View current courier offers and active delivery |
 | `POST /api/courier/assignments/{id}/accept`, `/decline`, `/pickup`, `/complete` | Respond to an offer and progress delivery |
 | `PUT /api/courier/jobs/{id}/location` | Share the latest location during an active delivery |
@@ -96,18 +105,18 @@ Protected routes require `Authorization: Bearer <accessToken>`. The API calculat
 
 ## Try restaurant order management locally
 
-1. Create a normal customer account in the iOS app.
-2. Get a sample restaurant ID from `GET http://localhost:5153/api/restaurants`.
-3. In `NhamFast.Api.http`, replace `<restaurant-id>` with that ID and `staff@example.com` with the account email, then send the Development-only assignment request.
-4. Set `BootstrapAdmin:Email` to the admin account, restart the backend, and sign out/in in the app. The Profile screen will show the **Admin dashboard**.
-5. In the admin dashboard, assign an existing account as the restaurant's **Manager**. That manager can then assign staff through the same dashboard.
-6. Apply for courier access from a courier account. The admin approves the application and offers a ready order from the dispatch board.
-7. The courier accepts the offer, picks up the food, shares foreground location while delivering, and enters the customer's code to finish. The customer sees the code and recent courier location in order tracking.
+1. Register an account in the iOS app and set its email as `BootstrapAdmin:Email` in the ignored local settings file. Restart the backend and sign out/in; Profile should show **Admin dashboard**.
+2. In the admin dashboard, assign an existing account as a restaurant **Manager**. A manager sees **Manage menu and availability** in Profile; staff see incoming orders.
+3. Add or edit menu categories and dishes, then place a customer order and move it through restaurant preparation.
+4. Apply for courier access from a courier account. The admin approves the application and offers a ready order from the dispatch board.
+5. The courier accepts the offer, picks up the food, shares foreground location while delivering, and enters the customer's code to finish. The customer sees the code and recent courier location in order tracking.
 
 The legacy development assignment route is not available outside Development. Production admin routes require the `PlatformAdmin` role. The configured bootstrap email receives that role when the backend starts and the matching account exists. Staff order routes return orders only for restaurants assigned to the signed-in account.
+
+Only active restaurant members with the `Manager` membership can edit menu content or open/close the store. Archiving a category hides its dishes; order records are retained. A manager can restore the category later and choose which dishes to show again.
 
 Delivery confirmation values are protected by ASP.NET Core Data Protection. For production, persist and share the Data Protection key ring across app instances so issued codes remain readable after restarts. iOS location sharing requires the courier to allow location access and keep the app active during the delivery.
 
 ## Important schema note
 
-`User` now extends `IdentityUser<Guid>` and maps to the existing `Users` table. `AddIdentityApi` adds Identity’s required fields and supporting tables, `AddRestaurantStaff` adds restaurant memberships, and `AddDeliveryOperations` adds delivery, payment-event, and order-history storage. The latest migration copies the saved delivery address onto each existing order and records each order’s current state as a migration-time snapshot. It retains existing users, addresses, and orders. Do not reset the database volume to apply these migrations; use `dotnet ef database update`.
+`User` now extends `IdentityUser<Guid>` and maps to the existing `Users` table. `AddIdentityApi` adds Identity’s required fields and supporting tables, `AddRestaurantStaff` adds restaurant memberships, `AddDeliveryOperations` adds delivery, payment-event, and order-history storage, and `AddDeliveryConfirmationCodes` adds delivery-code protection fields. Earlier migrations copy saved delivery addresses onto orders and record order states as migration-time snapshots. Migrations retain existing users, addresses, and orders. Do not reset the database volume to apply migrations; use `dotnet ef database update`.

@@ -258,6 +258,50 @@ struct RestaurantStaffRestaurant: Codable, Identifiable {
     let name: String
     let city: String
     let district: String
+    let role: String
+}
+
+struct ManagedRestaurantCatalog: Codable, Identifiable {
+    let id: UUID
+    let name: String
+    var isOpen: Bool
+    let categories: [ManagedMenuCategory]
+}
+
+struct ManagedMenuCategory: Codable, Identifiable {
+    let id: UUID
+    let name: String
+    let description: String?
+    let displayOrder: Int
+    var isActive: Bool
+    let items: [ManagedMenuItem]
+}
+
+struct ManagedMenuItem: Codable, Identifiable {
+    let id: UUID
+    let name: String
+    let description: String?
+    let price: Decimal
+    let imageUrl: String?
+    var isAvailable: Bool
+}
+
+struct SetRestaurantAvailabilityRequest: Encodable {
+    let isOpen: Bool
+}
+
+struct MenuCategoryRequest: Encodable {
+    let name: String
+    let description: String?
+    let displayOrder: Int
+}
+
+struct ManagerMenuItemRequest: Encodable {
+    let name: String
+    let description: String?
+    let price: Decimal
+    let imageUrl: String?
+    let isAvailable: Bool
 }
 
 struct RestaurantOrder: Codable, Identifiable {

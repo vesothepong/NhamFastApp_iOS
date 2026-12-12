@@ -312,6 +312,47 @@ final class NhamFastStore: ObservableObject {
             email: email, role: role)
     }
 
+    func managedCatalog(restaurantId: UUID) async throws -> ManagedRestaurantCatalog {
+        try await api.managedCatalog(restaurantId: restaurantId)
+    }
+
+    func setRestaurantAvailability(restaurantId: UUID, isOpen: Bool) async throws {
+        try await api.setRestaurantAvailability(restaurantId: restaurantId, isOpen: isOpen)
+    }
+
+    func createMenuCategory(restaurantId: UUID, name: String,
+        description: String?, displayOrder: Int) async throws {
+        try await api.createMenuCategory(restaurantId: restaurantId,
+            request: MenuCategoryRequest(name: name, description: description,
+                displayOrder: displayOrder))
+    }
+
+    func updateMenuCategory(restaurantId: UUID, categoryId: UUID,
+        name: String, description: String?, displayOrder: Int) async throws {
+        try await api.updateMenuCategory(restaurantId: restaurantId,
+            categoryId: categoryId, request: MenuCategoryRequest(name: name,
+                description: description, displayOrder: displayOrder))
+    }
+
+    func archiveMenuCategory(restaurantId: UUID, categoryId: UUID) async throws {
+        try await api.archiveMenuCategory(restaurantId: restaurantId, categoryId: categoryId)
+    }
+
+    func saveManagedMenuItem(restaurantId: UUID, categoryId: UUID,
+        item: ManagedMenuItem?, request: ManagerMenuItemRequest) async throws {
+        if let item {
+            try await api.updateManagedMenuItem(restaurantId: restaurantId,
+                itemId: item.id, request: request)
+        } else {
+            try await api.createManagedMenuItem(restaurantId: restaurantId,
+                categoryId: categoryId, request: request)
+        }
+    }
+
+    func archiveManagedMenuItem(restaurantId: UUID, itemId: UUID) async throws {
+        try await api.archiveManagedMenuItem(restaurantId: restaurantId, itemId: itemId)
+    }
+
     func addAddress(_ request: AddressRequest) async throws {
         _ = try await api.addAddress(request)
         addresses = try await api.addresses()

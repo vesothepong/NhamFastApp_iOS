@@ -106,6 +106,52 @@ final class NhamFastAPI {
         try await send("/api/staff/restaurants")
     }
 
+    func managedRestaurants() async throws -> [RestaurantStaffRestaurant] {
+        try await send("/api/manager/restaurants")
+    }
+
+    func managedCatalog(restaurantId: UUID) async throws -> ManagedRestaurantCatalog {
+        try await send("/api/manager/restaurants/\(restaurantId.uuidString)/catalog")
+    }
+
+    func setRestaurantAvailability(restaurantId: UUID, isOpen: Bool) async throws {
+        try await sendVoid("/api/manager/restaurants/\(restaurantId.uuidString)/availability",
+            method: "PUT", body: SetRestaurantAvailabilityRequest(isOpen: isOpen))
+    }
+
+    func createMenuCategory(restaurantId: UUID, request: MenuCategoryRequest) async throws {
+        try await sendVoid("/api/manager/restaurants/\(restaurantId.uuidString)/categories",
+            method: "POST", body: request)
+    }
+
+    func updateMenuCategory(restaurantId: UUID, categoryId: UUID,
+        request: MenuCategoryRequest) async throws {
+        try await sendVoid("/api/manager/restaurants/\(restaurantId.uuidString)/categories/\(categoryId.uuidString)",
+            method: "PUT", body: request)
+    }
+
+    func archiveMenuCategory(restaurantId: UUID, categoryId: UUID) async throws {
+        try await sendVoid("/api/manager/restaurants/\(restaurantId.uuidString)/categories/\(categoryId.uuidString)",
+            method: "DELETE")
+    }
+
+    func createManagedMenuItem(restaurantId: UUID, categoryId: UUID,
+        request: ManagerMenuItemRequest) async throws {
+        try await sendVoid("/api/manager/restaurants/\(restaurantId.uuidString)/categories/\(categoryId.uuidString)/items",
+            method: "POST", body: request)
+    }
+
+    func updateManagedMenuItem(restaurantId: UUID, itemId: UUID,
+        request: ManagerMenuItemRequest) async throws {
+        try await sendVoid("/api/manager/restaurants/\(restaurantId.uuidString)/items/\(itemId.uuidString)",
+            method: "PUT", body: request)
+    }
+
+    func archiveManagedMenuItem(restaurantId: UUID, itemId: UUID) async throws {
+        try await sendVoid("/api/manager/restaurants/\(restaurantId.uuidString)/items/\(itemId.uuidString)",
+            method: "DELETE")
+    }
+
     func staffOrders() async throws -> [RestaurantOrder] {
         try await send("/api/staff/orders")
     }

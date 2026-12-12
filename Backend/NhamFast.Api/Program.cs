@@ -63,6 +63,7 @@ app.MapAccountEndpoints();
 app.MapAddressEndpoints();
 app.MapOrderEndpoints();
 app.MapRestaurantStaffEndpoints();
+app.MapRestaurantManagementEndpoints();
 app.MapAdminEndpoints();
 app.MapCourierEndpoints();
 

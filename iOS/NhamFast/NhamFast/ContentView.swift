@@ -677,6 +677,11 @@ struct ProfileScreen: View {
                     }
                     if !store.staffRestaurants.isEmpty {
                         Section("Restaurant tools") {
+                            if store.staffRestaurants.contains(where: { $0.role == "Manager" }) {
+                                NavigationLink("Manage menu and availability") {
+                                    ManagerRestaurantsScreen()
+                                }
+                            }
                             NavigationLink("Manage incoming orders") {
                                 RestaurantOrdersScreen()
                             }

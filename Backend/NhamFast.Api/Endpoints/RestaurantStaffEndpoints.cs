@@ -32,10 +32,12 @@ public static class RestaurantStaffEndpoints
         if (user is null || !user.IsActive) return Results.Unauthorized();
 
         var restaurants = await db.RestaurantStaffMembers.AsNoTracking()
-            .Where(member => member.UserId == user.Id && member.Restaurant.IsActive)
+            .Where(member => member.UserId == user.Id && member.IsActive &&
+                member.Restaurant.IsActive)
             .OrderBy(member => member.Restaurant.Name)
             .Select(member => new RestaurantStaffRestaurantDto(member.RestaurantId,
-                member.Restaurant.Name, member.Restaurant.City, member.Restaurant.District))
+                member.Restaurant.Name, member.Restaurant.City, member.Restaurant.District,
+                member.Role))
             .ToListAsync(cancellationToken);
         return Results.Ok(restaurants);
     }
@@ -47,7 +49,8 @@ public static class RestaurantStaffEndpoints
         if (user is null || !user.IsActive) return Results.Unauthorized();
 
         var restaurantIds = await db.RestaurantStaffMembers.AsNoTracking()
-            .Where(member => member.UserId == user.Id)
+            .Where(member => member.UserId == user.Id && member.IsActive &&
+                member.Restaurant.IsActive)
             .Select(member => member.RestaurantId)
             .ToListAsync(cancellationToken);
         if (restaurantIds.Count == 0) return Results.Ok(Array.Empty<RestaurantOrderDto>());
@@ -79,7 +82,8 @@ public static class RestaurantStaffEndpoints
         if (order is null) return Results.NotFound();
 
         var isAssigned = await db.RestaurantStaffMembers.AnyAsync(member =>
-            member.UserId == user.Id && member.RestaurantId == order.RestaurantId, cancellationToken);
+            member.UserId == user.Id && member.RestaurantId == order.RestaurantId &&
+            member.IsActive && member.Restaurant.IsActive, cancellationToken);
         if (!isAssigned) return Results.NotFound();
 
         var nextStatuses = order.Status switch
